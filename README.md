@@ -1,0 +1,44 @@
+# Carambole !
+
+Un jeu d’auto-tamponneuses 3D pour le navigateur. Il est écrit en **WebGL 1 natif** et en **JavaScript vanilla**, sans aucune bibliothèque externe, sans image et sans fichier audio.
+
+## Lancer le jeu
+
+- Ouvrez simplement `index.html` dans un navigateur récent (Chrome, Firefox, Edge, Safari).
+- Ou servez le dossier localement :
+
+```bash
+python3 -m http.server 8000
+# puis ouvrir http://localhost:8000
+```
+
+## Commandes
+
+| Action | Clavier |
+| --- | --- |
+| Conduire | `ZQSD`, `WASD` ou les flèches |
+| Turbo | `Espace` (maintenir) |
+| Pause / reprendre | `P` ou `Échap` |
+| Couper le son | `M` |
+| Démarrer / rejouer | `Entrée` ou `Espace` depuis le menu ou les résultats |
+
+Sur téléphone et tablette, des boutons tactiles apparaissent en bas de l’écran : gauche, droite, avant, arrière et turbo.
+
+## Règles
+
+- Une manche dure **90 secondes**, contre **5 adversaires** pilotés par l’ordinateur.
+- Percutez un rival lance lancée pour marquer des points. Plus le choc est fort, plus le score est élevé.
+- Le turbo se vide quand vous l’utilisez et se recharge avec le temps et les charges réussies.
+- Un choc contre la paroi ne rapporte rien : il faut viser les autres voitures.
+- Le classement final départage les six pilotes.
+
+## Technique
+
+- `index.html` : structure de la page et interface (HUD, menus, commandes tactiles).
+- `styles.css` : mise en page, thème forain néon et adaptations mobiles.
+- `js/math.js` : vecteurs, matrices 4×4, caméra et matrice des normales.
+- `js/renderer.js` : contexte WebGL, shaders GLSL, génération des maillages, arène, voitures et particules.
+- `js/audio.js` : sons (chocs, turbo, compte à rebours) et ronflement du moteur synthétisés avec l’API Web Audio.
+- `js/game.js` : boucle de jeu, physique arcade, collisions, IA, score, caméra et interface.
+
+Aucun CDN, aucune police distante et aucune dépendance npm ne sont utilisés par le jeu.

@@ -1,0 +1,1464 @@
+/* Carambole : logique de jeu, physique arcade, IA, caméra et interface. */
+(function (global) {
+  'use strict';
+
+  const M = global.M;
+  const TAU = Math.PI * 2;
+
+  const MATCH_TIME = 90;
+  const START_RADIUS = 13.2;
+  const WALL_LIMIT = 22.6;
+  const CAR_RADIUS = 1.25;
+  const MIN_PAIR_DIST = CAR_RADIUS * 2;
+
+  const MAX_SPEED = 15;
+  const MAX_BOOST_SPEED = 21;
+  const MAX_REVERSE = 7;
+  const ACCEL = 23;
+  const BOOST_ACCEL = 36;
+  const BRAKE = 30;
+  const REVERSE_ACCEL = 13;
+  const BOOST_DRAIN = 0.4;
+  const BOOST_REGEN = 0.065;
+  const MAX_PARTICLES = 1800;
+  const SCORE_MIN_CLOSING = 3.4;
+  const IMPACT_COOLDOWN = 0.45;
+
+  const CAR_DEFS = [
+    { name: 'VOUS', color: [0.16, 0.86, 1.0], isPlayer: true, turnRate: 2.55, playerBias: 1, aggression: 1, wobblePhase: 0 },
+    { name: 'MISS FLASH', color: [1.0, 0.25, 0.56], turnRate: 2.6, playerBias: 1.4, aggression: 0.95, wobblePhase: 0.4 },
+    { name: 'TONNERRE', color: [1.0, 0.76, 0.2], turnRate: 2.35, playerBias: 1.05, aggression: 1.08, wobblePhase: 2.1 },
+    { name: 'TURBO LOU', color: [0.3, 0.92, 0.45], turnRate: 2.65, playerBias: 1.25, aggression: 0.9, wobblePhase: 4.0 },
+    { name: 'LA FUSÉE', color: [0.66, 0.43, 1.0], turnRate: 2.7, playerBias: 1.0, aggression: 1.0, wobblePhase: 1.2 },
+    { name: 'BÉTON', color: [1.0, 0.48, 0.18], turnRate: 2.3, playerBias: 1.15, aggression: 1.12, wobblePhase: 5.3 }
+  ];
+
+  const SPARK_COLORS = [
+    [1.0, 0.86, 0.36],
+    [1.0, 0.56, 0.2],
+    [1.0, 0.96, 0.82],
+    [1.0, 0.32, 0.46]
+  ];
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function colorCss(c) {
+    return 'rgb(' + Math.round(c[0] * 255) + ', ' + Math.round(c[1] * 255) + ', ' + Math.round(c[2] * 255) + ')';
+  }
+
+  function formatScore(n) {
+    return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');
+  }
+
+  function playerInput() {
+    return { throttle: 0, steer: 0, boost: false };
+  }
+
+  function compareCars(a, b) {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.hits !== a.hits) return b.hits - a.hits;
+    if (a.isPlayer !== b.isPlayer) return a.isPlayer ? -1 : 1;
+    return a.id - b.id;
+  }
+
+  class Game {
+    constructor() {
+      this.canvas = $('gl-canvas');
+      this.renderer = new global.Renderer(this.canvas);
+      this.audio = new global.GameAudio();
+
+      this.dom = {
+        hud: $('hud'),
+        menu: $('menu'),
+        pause: $('pause'),
+        results: $('results'),
+        error: $('webgl-error'),
+        countdown: $('countdown'),
+        hurtFlash: $('hurt-flash'),
+        muteBtn: $('mute-btn'),
+        scorePanel: document.querySelector('.score-panel'),
+        scoreValue: $('score-value'),
+        timerPanel: document.querySelector('.timer-panel'),
+        timerValue: $('timer-value'),
+        boostPanel: $('boost-panel'),
+        boostFill: $('boost-fill'),
+        leaderboardList: $('leaderboard-list'),
+        controlsHint: $('controls-hint'),
+        touchControls: $('touch-controls'),
+        toastLayer: $('toast-layer'),
+        resultTitle: $('result-title'),
+        resultSubtitle: $('result-subtitle'),
+        resultList: $('result-list'),
+        statScore: $('stat-score'),
+        statHits: $('stat-hits'),
+        statBest: $('stat-best')
+      };
+      this.overlays = {
+        menu: this.dom.menu,
+        pause: this.dom.pause,
+        results: this.dom.results,
+        error: this.dom.error
+      };
+
+      this.state = 'menu';
+      this.time = 0;
+      this.playTime = 0;
+      this.matchTime = MATCH_TIME;
+      this.countdown = 0;
+      this.countdownShown = '';
+      this.goFlash = 0;
+      this.confettiTimer = 0;
+      this.confettiTick = 0;
+      this.hintTime = 0;
+
+      this.cars = CAR_DEFS.map(function (def, i) {
+        return {
+          id: i,
+          name: def.name,
+          color: def.color,
+          colorCss: colorCss(def.color),
+          isPlayer: !!def.isPlayer,
+          turnRate: def.turnRate,
+          playerBias: def.playerBias,
+          aggression: def.aggression,
+          wobblePhase: def.wobblePhase,
+          wobbleFreq: 1.7 + i * 0.23,
+          x: 0, z: 0, vx: 0, vz: 0, angle: 0, angularVel: 0, steer: 0,
+          boost: 0.55, boostLocked: false, boosting: false, wasBoosting: false, flameAcc: 0,
+          stun: 0, score: 0, hits: 0, bestHit: 0,
+          input: playerInput(),
+          aiThink: 0, target: -1, stuck: 0, reverseTimer: 0, aiBoostTimer: 0, aiBoostCooldown: 1.5,
+          aiRest: 0, aiWanderX: 0, aiWanderZ: 0,
+          lastWallHit: -10
+        };
+      });
+      this.player = this.cars[0];
+
+      this.particles = [];
+      this.lastImpact = Object.create(null);
+
+      this.keys = { up: false, down: false, left: false, right: false, boost: false };
+      this.touch = { up: false, down: false, left: false, right: false, boost: false };
+      this.touchButtons = Array.prototype.slice.call(document.querySelectorAll('.touch-btn'));
+
+      this.camera = { eye: [0, 15, 29], target: [0, 1.2, 0], fov: 54 };
+      this.camPos = [0, 15, 29];
+      this.camTarget = [0, 1.2, 0];
+      this.camFov = 54;
+      this.shake = 0;
+      this.snapCamera = false;
+
+      this.hudVisible = false;
+      this.lbEls = [];
+      this.lbLastScores = [];
+      this.lastScoreShown = -1;
+      this.lastTimerShown = '';
+      this.lastBoostShown = -1;
+      this.lastLbUpdate = -1;
+
+      this.muted = false;
+      this.hurtFlashTimer = 0;
+
+      this.buildLeaderboard();
+      this.bindUI();
+      this.bindInput();
+
+      this.resetRound();
+      this.state = 'menu';
+      this.showHud(false);
+      this.showOverlay('menu');
+
+      this.lastTs = performance.now();
+      this.frame = this.frame.bind(this);
+      global.requestAnimationFrame(this.frame);
+    }
+
+    /* ---------------- Interface ---------------- */
+
+    buildLeaderboard() {
+      const list = this.dom.leaderboardList;
+      this.lbEls = [];
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        const li = document.createElement('li');
+        li.className = 'lb-row' + (car.isPlayer ? ' is-player' : '');
+
+        const rank = document.createElement('span');
+        rank.className = 'lb-rank';
+        rank.textContent = '–';
+
+        const dot = document.createElement('span');
+        dot.className = 'lb-dot';
+        dot.style.setProperty('--dot', car.colorCss);
+
+        const name = document.createElement('span');
+        name.className = 'lb-name';
+        name.textContent = car.name;
+
+        const score = document.createElement('span');
+        score.className = 'lb-score';
+        score.textContent = '0';
+
+        li.appendChild(rank);
+        li.appendChild(dot);
+        li.appendChild(name);
+        li.appendChild(score);
+        list.appendChild(li);
+        this.lbEls[car.id] = { li: li, rank: rank, score: score };
+      }
+    }
+
+    updateLeaderboard(force) {
+      if (!force && !this.hudVisible) return;
+      const sorted = this.cars.slice().sort(compareCars);
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < sorted.length; i++) {
+        const car = sorted[i];
+        const el = this.lbEls[car.id];
+        const rankText = String(i + 1);
+        if (el.rank.textContent !== rankText) el.rank.textContent = rankText;
+
+        const prev = this.lbLastScores[car.id];
+        if (force) {
+          el.score.textContent = formatScore(car.score);
+          el.li.classList.remove('score-pop');
+        } else if (prev !== car.score) {
+          el.score.textContent = formatScore(car.score);
+          el.li.classList.remove('score-pop');
+          void el.li.offsetWidth;
+          el.li.classList.add('score-pop');
+        }
+        this.lbLastScores[car.id] = car.score;
+        frag.appendChild(el.li);
+      }
+      this.dom.leaderboardList.appendChild(frag);
+    }
+
+    showHud(visible) {
+      this.hudVisible = !!visible;
+      this.dom.hud.classList.toggle('hidden', !visible);
+      this.dom.touchControls.classList.toggle('hidden', !visible);
+    }
+
+    showOverlay(name) {
+      const keys = Object.keys(this.overlays);
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        this.overlays[key].classList.toggle('hidden', key !== name);
+      }
+    }
+
+    showCountdown(text, isGo) {
+      const el = this.dom.countdown;
+      if (this.countdownShown === text && !isGo) return;
+      el.textContent = text;
+      el.classList.toggle('go', !!isGo);
+      el.classList.remove('show');
+      void el.offsetWidth;
+      el.classList.add('show');
+      this.countdownShown = text;
+    }
+
+    hideCountdown() {
+      this.dom.countdown.classList.remove('show', 'go');
+      this.countdownShown = '';
+    }
+
+    showToast(text, kind) {
+      const layer = this.dom.toastLayer;
+      while (layer.children.length >= 2) layer.removeChild(layer.firstChild);
+      const el = document.createElement('div');
+      el.className = 'toast ' + (kind || 'good');
+      el.textContent = text;
+      layer.appendChild(el);
+      global.setTimeout(function () {
+        if (el.parentNode === layer) layer.removeChild(el);
+      }, 1150);
+    }
+
+    clearToasts() {
+      const layer = this.dom.toastLayer;
+      while (layer.firstChild) layer.removeChild(layer.firstChild);
+    }
+
+    flashHurt() {
+      const el = this.dom.hurtFlash;
+      el.classList.add('on');
+      global.clearTimeout(this.hurtFlashTimer);
+      this.hurtFlashTimer = global.setTimeout(function () {
+        el.classList.remove('on');
+      }, 70);
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      this.audio.setMuted(this.muted);
+      this.dom.muteBtn.classList.toggle('muted', this.muted);
+      this.dom.muteBtn.setAttribute('aria-pressed', this.muted ? 'true' : 'false');
+      this.dom.muteBtn.setAttribute('aria-label', this.muted ? 'Réactiver le son' : 'Couper le son');
+      this.dom.muteBtn.title = this.muted ? 'Son coupé (M)' : 'Son (M)';
+      if (!this.muted) {
+        this.audio.resume();
+        this.audio.click();
+      }
+    }
+
+    /* ---------------- Événements ---------------- */
+
+    bindUI() {
+      const self = this;
+      function on(id, handler) {
+        const el = $(id);
+        if (el) el.addEventListener('click', handler.bind(self));
+      }
+      on('play-btn', this.startRound);
+      on('resume-btn', this.resumeGame);
+      on('restart-btn', this.startRound);
+      on('quit-btn', this.goToMenu);
+      on('again-btn', this.startRound);
+      on('menu-btn', this.goToMenu);
+      on('mute-btn', this.toggleMute);
+
+      this.canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      this.canvas.addEventListener('webglcontextlost', function (e) {
+        e.preventDefault();
+        self.showOverlay('error');
+      });
+    }
+
+    bindInput() {
+      const self = this;
+
+      global.addEventListener('keydown', function (e) {
+        self.onKeyDown(e);
+      });
+      global.addEventListener('keyup', function (e) {
+        self.onKeyUp(e);
+      });
+      global.addEventListener('blur', function () {
+        self.clearInputs();
+        if (self.state === 'playing') self.pauseGame();
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden && self.state === 'playing') {
+          self.clearInputs();
+          self.pauseGame();
+        }
+      });
+
+      for (let i = 0; i < this.touchButtons.length; i++) {
+        (function (btn) {
+          const action = btn.getAttribute('data-action');
+          btn.addEventListener('pointerdown', function (e) {
+            e.preventDefault();
+            if (self.state !== 'playing' && self.state !== 'countdown') return;
+            try { btn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+            self.touch[action] = true;
+            btn.classList.add('active');
+            self.audio.resume();
+          });
+          const release = function () {
+            self.touch[action] = false;
+            btn.classList.remove('active');
+          };
+          btn.addEventListener('pointerup', release);
+          btn.addEventListener('pointercancel', release);
+          btn.addEventListener('lostpointercapture', release);
+          btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        })(this.touchButtons[i]);
+      }
+    }
+
+    onKeyDown(e) {
+      const c = e.code;
+      const isStartKey = c === 'Enter' || c === 'NumpadEnter' || c === 'Space';
+
+      // Démarrage / rejouer depuis les écrans de menu et de résultats.
+      if (isStartKey && (this.state === 'menu' || this.state === 'ended')) {
+        e.preventDefault();
+        if (!e.repeat) this.startRound();
+        return;
+      }
+
+      if (e.repeat && c !== 'Space' && c !== 'ArrowUp' && c !== 'ArrowDown' && c !== 'ArrowLeft' && c !== 'ArrowRight') {
+        return;
+      }
+
+      if (c === 'KeyM') {
+        if (!e.repeat) this.toggleMute();
+        return;
+      }
+
+      if (c === 'KeyP' || c === 'Escape') {
+        e.preventDefault();
+        if (!e.repeat) {
+          if (this.state === 'playing') this.pauseGame();
+          else if (this.state === 'paused') this.resumeGame();
+        }
+        return;
+      }
+
+      if (this.state !== 'playing' && this.state !== 'countdown') return;
+
+      switch (c) {
+        case 'KeyW':
+        case 'ArrowUp':
+          this.keys.up = true;
+          e.preventDefault();
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          this.keys.down = true;
+          e.preventDefault();
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          this.keys.left = true;
+          e.preventDefault();
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          this.keys.right = true;
+          e.preventDefault();
+          break;
+        case 'Space':
+          this.keys.boost = true;
+          e.preventDefault();
+          break;
+        default:
+          break;
+      }
+    }
+
+    onKeyUp(e) {
+      switch (e.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          this.keys.up = false;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          this.keys.down = false;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          this.keys.left = false;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          this.keys.right = false;
+          break;
+        case 'Space':
+          this.keys.boost = false;
+          break;
+        default:
+          break;
+      }
+    }
+
+    clearInputs() {
+      const keys = this.keys;
+      keys.up = keys.down = keys.left = keys.right = keys.boost = false;
+      const touch = this.touch;
+      touch.up = touch.down = touch.left = touch.right = touch.boost = false;
+      for (let i = 0; i < this.touchButtons.length; i++) {
+        this.touchButtons[i].classList.remove('active');
+      }
+    }
+
+    readPlayerInput() {
+      const k = this.keys, t = this.touch;
+      return {
+        throttle: ((k.up || t.up) ? 1 : 0) - ((k.down || t.down) ? 1 : 0),
+        steer: ((k.left || t.left) ? 1 : 0) - ((k.right || t.right) ? 1 : 0),
+        boost: !!(k.boost || t.boost)
+      };
+    }
+
+    /* ---------------- Déroulement d'une manche ---------------- */
+
+    resetRound() {
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        const a = -Math.PI / 2 + i * TAU / this.cars.length;
+        car.x = Math.sin(a) * START_RADIUS;
+        car.z = Math.cos(a) * START_RADIUS;
+        car.angle = Math.atan2(-car.x, -car.z);
+        car.vx = 0;
+        car.vz = 0;
+        car.angularVel = 0;
+        car.steer = 0;
+        car.boost = 0.55;
+        car.boostLocked = false;
+        car.boosting = false;
+        car.wasBoosting = false;
+        car.flameAcc = 0;
+        car.stun = 0;
+        car.score = 0;
+        car.hits = 0;
+        car.bestHit = 0;
+        car.input = playerInput();
+        car.aiThink = 0;
+        car.target = -1;
+        car.stuck = 0;
+        car.reverseTimer = 0;
+        car.aiBoostTimer = 0;
+        car.aiBoostCooldown = 1.2 + i * 0.55;
+        car.aiRest = 0;
+        car.aiWanderX = 0;
+        car.aiWanderZ = 0;
+        car.lastWallHit = -10;
+      }
+
+      this.matchTime = MATCH_TIME;
+      this.playTime = 0;
+      this.goFlash = 0;
+      this.confettiTimer = 0;
+      this.confettiTick = 0;
+      this.countdown = 0;
+      this.countdownShown = '';
+      this.shake = 0;
+      this.snapCamera = false;
+      this.particles.length = 0;
+      this.lastImpact = Object.create(null);
+      this.lbLastScores = [];
+      this.lastLbUpdate = -1;
+
+      this.hideCountdown();
+      this.clearToasts();
+      this.dom.hurtFlash.classList.remove('on');
+      global.clearTimeout(this.hurtFlashTimer);
+
+      this.lastScoreShown = -1;
+      this.lastTimerShown = '';
+      this.lastBoostShown = -1;
+      this.dom.scoreValue.textContent = '0';
+      this.dom.timerValue.textContent = '1:30';
+      this.dom.timerPanel.classList.remove('urgent');
+      this.dom.scorePanel.classList.remove('bump');
+      this.dom.boostFill.style.width = '55%';
+      this.dom.boostPanel.classList.remove('active', 'empty');
+      this.updateLeaderboard(true);
+    }
+
+    startRound() {
+      this.audio.resume();
+      this.audio.click();
+      this.audio.startEngine();
+      this.clearInputs();
+
+      this.resetRound();
+      this.state = 'countdown';
+      this.countdown = 3.0;
+      this.snapCamera = true;
+      this.hintTime = 8.5;
+      this.dom.controlsHint.classList.remove('faded');
+
+      this.showOverlay(null);
+      this.showHud(true);
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      this.updateHud();
+    }
+
+    updateCountdown(dt) {
+      const input = this.readPlayerInput();
+      this.player.input = input;
+      this.audio.setEngine(Math.abs(input.throttle) * 4, input.throttle, false, true);
+
+      this.countdown -= dt;
+      if (this.countdown > 0) {
+        const n = String(Math.ceil(this.countdown));
+        if (n !== this.countdownShown) {
+          this.showCountdown(n, false);
+          if (this.audio.ctx) {
+            if (this.audio.ctx.state === 'suspended') this.audio.resume();
+            this.audio.countdownBeep(false);
+          }
+        }
+        return;
+      }
+
+      this.beginPlaying();
+    }
+
+    beginPlaying() {
+      this.state = 'playing';
+      this.matchTime = MATCH_TIME;
+      this.playTime = 0;
+      this.goFlash = 0.85;
+      this.showCountdown('GO !', true);
+      if (this.audio.ctx) this.audio.countdownBeep(true);
+    }
+
+    pauseGame() {
+      if (this.state !== 'playing') return;
+      this.state = 'paused';
+      this.clearInputs();
+      this.audio.setEngine(0, 0, false, false);
+      this.audio.click();
+      this.dom.touchControls.classList.add('hidden');
+      this.dom.pause.classList.remove('hidden');
+    }
+
+    resumeGame() {
+      if (this.state !== 'paused') return;
+      this.clearInputs();
+      this.state = 'playing';
+      this.dom.pause.classList.add('hidden');
+      if (this.hudVisible) this.dom.touchControls.classList.remove('hidden');
+      this.lastTs = performance.now();
+      this.audio.resume();
+      this.audio.click();
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    }
+
+    goToMenu() {
+      this.clearInputs();
+      this.audio.setEngine(0, 0, false, false);
+      this.audio.click();
+      this.resetRound();
+      this.state = 'menu';
+      this.showHud(false);
+      this.showOverlay('menu');
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    }
+
+    endRound() {
+      this.state = 'ended';
+      this.matchTime = 0;
+      this.goFlash = 0;
+      this.hideCountdown();
+      this.clearInputs();
+      this.audio.setEngine(0, 0, false, false);
+      this.dom.hurtFlash.classList.remove('on');
+
+      const player = this.player;
+      const sorted = this.cars.slice().sort(compareCars);
+      let rank = 1;
+      for (let i = 0; i < sorted.length; i++) {
+        if (sorted[i].isPlayer) { rank = i + 1; break; }
+      }
+
+      const title = this.dom.resultTitle;
+      title.classList.remove('first', 'podium');
+      let subtitle;
+
+      if (rank === 1) {
+        title.textContent = 'Champion de l’arène !';
+        title.classList.add('first');
+        subtitle = 'Vous écrasez la concurrence avec ' + formatScore(player.score) + ' points. Le public en redemande !';
+      } else if (rank === 2) {
+        title.textContent = '2e place sur le podium';
+        title.classList.add('podium');
+        const diff = sorted[0].score - player.score;
+        subtitle = diff > 0
+          ? 'Il vous manquait ' + formatScore(diff) + ' points pour coiffer ' + sorted[0].name + '. Une charge de plus et la victoire était à vous.'
+          : sorted[0].name + ' vous devance de justesse. La revanche est pour tout de suite.';
+      } else if (rank === 3) {
+        title.textContent = '3e place sur le podium';
+        title.classList.add('podium');
+        const diff = sorted[1].score - player.score;
+        subtitle = diff > 0
+          ? 'Encore ' + formatScore(diff) + ' points et vous doubliez ' + sorted[1].name + '. Belle bagarre dans l’arène.'
+          : 'Le podium se joue à presque rien. Belle bagarre dans l’arène.';
+      } else {
+        title.textContent = rank + 'e place';
+        const diff = sorted[2].score - player.score;
+        subtitle = diff > 0
+          ? 'Il vous manquait ' + formatScore(diff) + ' points pour monter sur le podium. Reprenez le volant et retentez votre chance !'
+          : 'Le podium s’est joué à presque rien. Reprenez le volant et retentez votre chance !';
+      }
+      this.dom.resultSubtitle.textContent = subtitle;
+
+      const list = this.dom.resultList;
+      while (list.firstChild) list.removeChild(list.firstChild);
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < sorted.length; i++) {
+        const car = sorted[i];
+        const row = document.createElement('li');
+        row.className = 'result-row' + (car.isPlayer ? ' is-player' : '');
+
+        const rk = document.createElement('span');
+        rk.className = 'result-rank';
+        rk.textContent = String(i + 1);
+
+        const dot = document.createElement('span');
+        dot.className = 'result-dot';
+        dot.style.setProperty('--dot', car.colorCss);
+
+        const name = document.createElement('span');
+        name.className = 'result-name';
+        name.textContent = car.name;
+
+        const hits = document.createElement('span');
+        hits.className = 'result-hits';
+        hits.textContent = car.hits + (car.hits > 1 ? ' charges' : ' charge');
+
+        const pts = document.createElement('span');
+        pts.className = 'result-points';
+        pts.textContent = formatScore(car.score);
+
+        row.appendChild(rk);
+        row.appendChild(dot);
+        row.appendChild(name);
+        row.appendChild(hits);
+        row.appendChild(pts);
+        frag.appendChild(row);
+      }
+      list.appendChild(frag);
+
+      this.dom.statScore.textContent = formatScore(player.score);
+      this.dom.statHits.textContent = String(player.hits);
+      this.dom.statBest.textContent = formatScore(player.bestHit);
+
+      this.showHud(false);
+      this.showOverlay('results');
+      this.audio.fanfare(rank === 1);
+
+      this.shake = 0;
+      this.confettiTimer = 2.5;
+      this.confettiTick = 0;
+      this.spawnConfetti(130);
+    }
+
+    updateEnded(dt) {
+      if (this.confettiTimer > 0) {
+        this.confettiTimer -= dt;
+        this.confettiTick -= dt;
+        if (this.confettiTick <= 0) {
+          this.confettiTick = 0.2;
+          this.spawnConfetti(14);
+        }
+      }
+    }
+
+    /* ---------------- Boucle de jeu ---------------- */
+
+    frame(ts) {
+      let dt = (ts - this.lastTs) / 1000;
+      this.lastTs = ts;
+      if (!(dt > 0)) dt = 0;
+      if (dt > 0.1) dt = 0.1;
+
+      this.time += dt;
+
+      if (this.state === 'countdown') {
+        this.updateCountdown(dt);
+      } else if (this.state === 'playing') {
+        // Sous-pas de simulation : le jeu garde le bon rythme même à faible cadence.
+        let remaining = dt;
+        let guard = 0;
+        while (remaining > 0.0001 && this.state === 'playing' && guard < 8) {
+          const step = Math.min(remaining, 1 / 45);
+          this.updatePlaying(step);
+          remaining -= step;
+          guard++;
+        }
+      } else if (this.state === 'ended') {
+        this.updateEnded(dt);
+      }
+
+      if (this.state !== 'paused') {
+        this.updateParticles(dt);
+        this.shake *= Math.exp(-7 * dt);
+        if (this.shake < 0.002) this.shake = 0;
+        this.updateCamera(dt);
+      }
+
+      this.updateHud();
+
+      this.renderer.render({
+        time: this.time,
+        camera: this.camera,
+        cars: this.cars,
+        player: this.player,
+        particles: this.particles
+      });
+
+      global.requestAnimationFrame(this.frame);
+    }
+
+    updatePlaying(dt) {
+      this.playTime += dt;
+      this.matchTime -= dt;
+
+      if (this.goFlash > 0) {
+        this.goFlash -= dt;
+        if (this.goFlash <= 0) this.hideCountdown();
+      }
+
+      const pInput = this.readPlayerInput();
+      this.player.input = pInput;
+
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.isPlayer) this.updateAI(car, dt);
+        this.updateDrive(car, car.input, dt);
+      }
+
+      this.resolveCollisions();
+      this.emitBoostParticles(dt);
+      this.audio.setEngine(Math.hypot(this.player.vx, this.player.vz), pInput.throttle, this.player.boosting, true);
+
+      if (this.hintTime > 0) {
+        this.hintTime -= dt;
+        if (this.hintTime <= 0) this.dom.controlsHint.classList.add('faded');
+      }
+
+      if (this.matchTime <= 0) {
+        this.matchTime = 0;
+        this.endRound();
+      }
+    }
+
+    /* ---------------- Pilotage ---------------- */
+
+    updateDrive(car, input, dt) {
+      const throttle = M.clamp(input.throttle, -1, 1);
+      const steerIn = M.clamp(input.steer, -1, 1);
+
+      // Turbo : réserve limitée, verrouillée quand elle est vide.
+      if (!input.boost) car.boostLocked = false;
+      if (car.boostLocked && car.boost > 0.3) car.boostLocked = false;
+
+      const canBoost = !!input.boost && !car.boostLocked && car.boost > 0.015 && throttle > -0.1;
+      if (canBoost) {
+        car.boosting = true;
+        car.boost = Math.max(0, car.boost - BOOST_DRAIN * dt);
+        if (car.boost <= 0.001) {
+          car.boost = 0;
+          car.boostLocked = true;
+          car.boosting = false;
+        }
+      } else {
+        car.boosting = false;
+        car.boost = Math.min(1, car.boost + BOOST_REGEN * dt);
+      }
+      if (car.boosting && !car.wasBoosting) this.onBoostStart(car);
+      car.wasBoosting = car.boosting;
+
+      if (car.stun > 0) car.stun = Math.max(0, car.stun - dt);
+      const stunFactor = car.stun > 0 ? 0.55 : 1;
+
+      let fx0 = Math.sin(car.angle), fz0 = Math.cos(car.angle);
+      let vf = car.vx * fx0 + car.vz * fz0;
+
+      // Direction progressivement appliquée.
+      car.steer += (steerIn - car.steer) * (1 - Math.exp(-11 * dt));
+      const speedFactor = M.clamp(Math.abs(vf) / 6, 0, 1);
+      const turnRate = car.turnRate * (0.8 + 0.34 * speedFactor) * (car.boosting ? 0.86 : 1) * stunFactor;
+      const reverseSign = vf < -0.5 ? -1 : 1;
+
+      car.angle += (car.steer * turnRate * reverseSign + car.angularVel) * dt;
+      car.angularVel *= Math.exp(-2.7 * dt);
+      if (car.angularVel > 5.5) car.angularVel = 5.5;
+      else if (car.angularVel < -5.5) car.angularVel = -5.5;
+
+      const fx = Math.sin(car.angle), fz = Math.cos(car.angle);
+      const rx = -fz, rz = fx; // droite locale
+      vf = car.vx * fx + car.vz * fz;
+      let vr = car.vx * rx + car.vz * rz;
+
+      const maxForward = car.boosting ? MAX_BOOST_SPEED : MAX_SPEED;
+      if (throttle > 0.02) {
+        const accel = (car.boosting ? BOOST_ACCEL : ACCEL) * throttle * (car.stun > 0 ? 0.85 : 1);
+        if (vf < maxForward) vf = Math.min(maxForward, vf + accel * dt);
+      } else if (throttle < -0.02) {
+        if (vf > 1.2) {
+          vf += BRAKE * throttle * dt;
+        } else if (vf > -MAX_REVERSE) {
+          vf = Math.max(-MAX_REVERSE, vf + REVERSE_ACCEL * throttle * dt);
+        } else {
+          vf = Math.min(-MAX_REVERSE, vf + 8 * dt);
+        }
+      } else {
+        vf -= vf * 1.25 * dt;
+      }
+
+      // Résistance et dérive latérale.
+      const drag = car.boosting ? 0.25 : 0.36 + 0.012 * Math.abs(vf);
+      vf -= vf * drag * dt;
+      if (vf > maxForward) vf = Math.max(maxForward, vf - 8 * dt);
+      const grip = car.boosting ? 3.4 : 7.5;
+      vr *= Math.exp(-grip * dt);
+
+      car.vx = fx * vf + rx * vr;
+      car.vz = fz * vf + rz * vr;
+      car.x += car.vx * dt;
+      car.z += car.vz * dt;
+    }
+
+    onBoostStart(car) {
+      const fx = Math.sin(car.angle), fz = Math.cos(car.angle);
+      this.spawnSparks(car.x - fx * 1.25, 0.55, car.z - fz * 1.25, 10, 0.55, car.color, -fx, -fz);
+      if (car.isPlayer) {
+        this.audio.boost();
+        this.addShake(0.16);
+      }
+    }
+
+    addShake(v) {
+      this.shake = Math.min(1.25, this.shake + v);
+    }
+
+    /* ---------------- Intelligence artificielle ---------------- */
+
+    chooseTarget(car) {
+      let best = null;
+      let bestScore = -1;
+      let topScore = 1;
+      for (let i = 0; i < this.cars.length; i++) {
+        if (this.cars[i].score > topScore) topScore = this.cars[i].score;
+      }
+
+      for (let i = 0; i < this.cars.length; i++) {
+        const other = this.cars[i];
+        if (other === car) continue;
+        const dx = other.x - car.x, dz = other.z - car.z;
+        const dist = Math.hypot(dx, dz);
+        let s = 1 / (dist + 5);
+        s *= 0.8 + Math.random() * 0.5;
+        if (other.isPlayer) s *= car.playerBias;
+        s *= 1 + Math.min(0.35, other.score / (topScore * 2.2));
+        if (s > bestScore) {
+          bestScore = s;
+          best = other;
+        }
+      }
+
+      car.target = best ? best.id : -1;
+      car.aiThink = 1.6 + Math.random() * 2.0;
+    }
+
+    updateAI(car, dt) {
+      car.aiThink -= dt;
+      if (car.aiThink <= 0 || car.target < 0 || car.target === car.id || !this.cars[car.target]) {
+        this.chooseTarget(car);
+      }
+      const target = this.cars[car.target] || this.player;
+
+      let tx, tz;
+      if (car.aiRest > 0) {
+        // Après une charge réussie, l'IA reprend son souffle et se replace.
+        car.aiRest -= dt;
+        let wdx = car.aiWanderX - car.x, wdz = car.aiWanderZ - car.z;
+        if (Math.hypot(wdx, wdz) < 2.6) {
+          const wa = Math.random() * TAU;
+          const wr = 5 + Math.random() * 11;
+          car.aiWanderX = Math.sin(wa) * wr;
+          car.aiWanderZ = Math.cos(wa) * wr;
+          wdx = car.aiWanderX - car.x;
+          wdz = car.aiWanderZ - car.z;
+        }
+        tx = car.aiWanderX;
+        tz = car.aiWanderZ;
+      } else {
+        // Point d'interception simple devant la cible.
+        const lead = 0.22 + Math.min(0.14, Math.hypot(target.vx, target.vz) * 0.012);
+        tx = target.x + target.vx * lead;
+        tz = target.z + target.vz * lead;
+      }
+
+      let dx = tx - car.x, dz = tz - car.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      let desired = Math.atan2(dx, dz);
+
+      // Éviter de rester coincé contre la paroi.
+      const r = Math.hypot(car.x, car.z) || 0.001;
+      const wallZone = WALL_LIMIT - 3.6;
+      if (r > wallZone) {
+        const proximity = M.clamp((r - wallZone) / 3.6, 0, 1);
+        const outward = (dx * car.x + dz * car.z) / (dist * r);
+        const weight = proximity * Math.max(0.25, outward) * 1.8;
+        const toCenter = Math.atan2(-car.x, -car.z);
+        const vx = dx / dist * (1 - weight) + Math.sin(toCenter) * weight;
+        const vz = dz / dist * (1 - weight) + Math.cos(toCenter) * weight;
+        desired = Math.atan2(vx, vz);
+      }
+
+      const diff = M.wrapAngle(desired - car.angle);
+      const absDiff = Math.abs(diff);
+      const resting = car.aiRest > 0;
+      const wobble = resting ? 0 : Math.sin(this.time * car.wobbleFreq + car.wobblePhase) * 0.1;
+      let steer = M.clamp(diff * 2.6 + wobble, -1, 1);
+      let throttle = resting ? 0.62 : 1;
+
+      if (absDiff > 2.0) throttle = resting ? 0.3 : 0.25;
+      else if (absDiff > 1.15) throttle = resting ? 0.45 : 0.65;
+
+      // Détection de blocage : marche arrière brève.
+      const speed = Math.hypot(car.vx, car.vz);
+      if (absDiff > 1.2 && speed < 1.4) car.stuck += dt;
+      else car.stuck = Math.max(0, car.stuck - dt * 2.2);
+
+      if (car.stuck > 1.0) {
+        car.reverseTimer = 0.65;
+        car.stuck = 0;
+        car.aiThink = Math.min(car.aiThink, 0.8);
+      }
+
+      if (car.reverseTimer > 0) {
+        car.reverseTimer -= dt;
+        throttle = -1;
+        steer = -Math.sign(diff || 1);
+      }
+
+      if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
+      if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
+
+      let boost = !resting && car.aiBoostTimer > 0 && car.boost > 0.015;
+      if (!boost && !resting && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 &&
+          absDiff < 0.3 && dist > 4.5 && dist < 17 && car.boost > 0.6 && r < WALL_LIMIT - 1.5) {
+        car.aiBoostTimer = 0.45 + Math.random() * 0.35 * car.aggression;
+        car.aiBoostCooldown = Math.max(1.9, 2.7 + Math.random() * 2.3 - (car.aggression - 1) * 1.5);
+        boost = true;
+      }
+
+      car.input.throttle = throttle;
+      car.input.steer = steer;
+      car.input.boost = boost;
+    }
+
+    /* ---------------- Collisions et score ---------------- */
+
+    resolveCollisions() {
+      const cars = this.cars;
+      const now = this.playTime;
+
+      for (let i = 0; i < cars.length; i++) {
+        for (let j = i + 1; j < cars.length; j++) {
+          const a = cars[i], b = cars[j];
+          let dx = b.x - a.x, dz = b.z - a.z;
+          let d2 = dx * dx + dz * dz;
+          if (d2 >= MIN_PAIR_DIST * MIN_PAIR_DIST) continue;
+
+          let d = Math.sqrt(d2);
+          if (d < 0.0001) {
+            dx = 1;
+            dz = 0;
+            d = 1;
+          }
+          const nx = dx / d, nz = dz / d;
+
+          // Masse un peu plus forte quand le turbo est actif.
+          const invA = a.boosting ? 1 / 1.3 : 1;
+          const invB = b.boosting ? 1 / 1.3 : 1;
+          const invSum = invA + invB;
+
+          // Séparation des voitures qui se chevauchent.
+          const overlap = MIN_PAIR_DIST - Math.min(d, MIN_PAIR_DIST);
+          if (overlap > 0) {
+            const corr = overlap * 0.9 / invSum;
+            a.x -= nx * corr * invA;
+            a.z -= nz * corr * invA;
+            b.x += nx * corr * invB;
+            b.z += nz * corr * invB;
+          }
+
+          // Vitesses de rapprochement le long de la normale (a -> b).
+          const vaN = a.vx * nx + a.vz * nz;
+          const vbN = -(b.vx * nx + b.vz * nz);
+          const closing = vaN + vbN;
+
+          if (closing > 0) {
+            const e = 0.92;
+            const impulse = (1 + e) * closing / invSum;
+            a.vx -= impulse * nx * invA;
+            a.vz -= impulse * nz * invA;
+            b.vx += impulse * nx * invB;
+            b.vz += impulse * nz * invB;
+
+            if (closing > SCORE_MIN_CLOSING) {
+              this.handleImpact(a, b, nx, nz, closing, vaN, vbN, now);
+            }
+          }
+        }
+      }
+
+      for (let i = 0; i < cars.length; i++) {
+        this.clampWall(cars[i], now);
+      }
+    }
+
+    handleImpact(a, b, nx, nz, closing, vaN, vbN, now) {
+      const key = a.id < b.id ? a.id + '-' + b.id : b.id + '-' + a.id;
+      const last = this.lastImpact[key] === undefined ? -99 : this.lastImpact[key];
+      if (now - last < IMPACT_COOLDOWN) return;
+      this.lastImpact[key] = now;
+
+      // L'attaquant est celui qui fonce le plus fort sur l'autre.
+      let attacker, victim;
+      if (vaN > vbN + 0.6) {
+        attacker = a; victim = b;
+      } else if (vbN > vaN + 0.6) {
+        attacker = b; victim = a;
+      } else if (a.boosting !== b.boosting) {
+        attacker = a.boosting ? a : b;
+        victim = attacker === a ? b : a;
+      } else {
+        attacker = Math.random() < 0.5 ? a : b;
+        victim = attacker === a ? b : a;
+      }
+
+      const pts = Math.round((35 + closing * 9) * (attacker.boosting ? 1.4 : 1));
+      attacker.score += pts;
+      attacker.hits += 1;
+      if (pts > attacker.bestHit) attacker.bestHit = pts;
+
+      // Le turbo se recharge en frappant.
+      attacker.boost = Math.min(1, attacker.boost + 0.1 + closing * 0.004);
+      victim.boost = Math.min(1, victim.boost + 0.05 + closing * 0.002);
+
+      // Les IA marquent une courte pause après une charge pour ne pas s'acharner.
+      if (!attacker.isPlayer && attacker.aiRest <= 0.15) {
+        attacker.aiRest = 1.3 + Math.random() * 0.9;
+        const wa = Math.random() * TAU;
+        const wr = 5 + Math.random() * 11;
+        attacker.aiWanderX = Math.sin(wa) * wr;
+        attacker.aiWanderZ = Math.cos(wa) * wr;
+        attacker.target = -1;
+        attacker.aiThink = 0;
+      }
+
+      victim.stun = Math.max(victim.stun, Math.min(0.38, 0.12 + closing * 0.014));
+
+      const spin = Math.min(2.4, closing * 0.12) * (0.65 + Math.random() * 0.6);
+      const sign = Math.random() < 0.5 ? -1 : 1;
+      const victimKick = sign * spin;
+      const attackerKick = -sign * spin * 0.45;
+      if (attacker === a) {
+        a.angularVel += attackerKick;
+        b.angularVel += victimKick;
+      } else {
+        b.angularVel += attackerKick;
+        a.angularVel += victimKick;
+      }
+
+      const power = Math.min(1.4, closing / 13);
+      const count = Math.min(34, Math.round(6 + closing * 1.4));
+      const mx = (a.x + b.x) * 0.5;
+      const mz = (a.z + b.z) * 0.5;
+      this.spawnSparks(mx, 0.82, mz, count, power, attacker.color);
+
+      const distP = Math.hypot(mx - this.player.x, mz - this.player.z);
+      const near = Math.max(0, 1 - distP / 32);
+      if (near > 0.05) this.audio.crash(near * Math.min(1, 0.35 + power * 0.7));
+
+      if (a.isPlayer || b.isPlayer) {
+        this.addShake(Math.min(0.9, 0.18 + power * 0.6));
+        if (victim.isPlayer) this.flashHurt();
+      }
+
+      if (attacker.isPlayer) {
+        this.showToast('+' + pts + (attacker.boosting ? ' CHARGE TURBO !' : ' CHARGE !'), attacker.boosting ? 'gold' : 'good');
+        this.audio.hitConfirm();
+      } else if (victim.isPlayer) {
+        this.showToast('AÏE ! ' + attacker.name, 'bad');
+      }
+    }
+
+    clampWall(car, now) {
+      const r = Math.hypot(car.x, car.z);
+      if (r <= WALL_LIMIT) return;
+      const nx = car.x / r, nz = car.z / r;
+      car.x = nx * WALL_LIMIT;
+      car.z = nz * WALL_LIMIT;
+
+      const vn = car.vx * nx + car.vz * nz;
+      if (vn <= 0) return;
+
+      car.vx -= (1 + 0.78) * vn * nx;
+      car.vz -= (1 + 0.78) * vn * nz;
+      car.angularVel += (Math.random() - 0.5) * Math.min(1.8, vn * 0.25);
+
+      if (vn > 4 && now - car.lastWallHit > 0.25) {
+        car.lastWallHit = now;
+        const power = Math.min(1, vn / 16);
+        this.spawnSparks(nx * (WALL_LIMIT - 0.15), 0.82, nz * (WALL_LIMIT - 0.15), Math.min(18, Math.round(3 + vn * 1.1)), power, [0.3, 0.8, 1.0], nx, nz);
+        if (car.isPlayer) {
+          this.addShake(Math.min(0.5, 0.07 + vn * 0.025));
+          this.audio.crash(Math.min(0.6, 0.12 + vn * 0.03));
+        } else {
+          const distP = Math.hypot(car.x - this.player.x, car.z - this.player.z);
+          if (distP < 18) this.audio.crash((1 - distP / 18) * Math.min(0.4, 0.1 + vn * 0.015));
+        }
+      }
+    }
+
+    /* ---------------- Particules ---------------- */
+
+    addParticle(x, y, z, vx, vy, vz, life, size, r, g, b, alpha, gravity, drag) {
+      this.particles.push({
+        x: x, y: y, z: z,
+        vx: vx, vy: vy, vz: vz,
+        life: life, maxLife: life,
+        size: size,
+        r: r, g: g, b: b, alpha: alpha,
+        gravity: gravity, drag: drag
+      });
+    }
+
+    trimParticles() {
+      if (this.particles.length > MAX_PARTICLES) {
+        this.particles.splice(0, this.particles.length - MAX_PARTICLES);
+      }
+    }
+
+    spawnSparks(x, y, z, count, power, color, biasX, biasZ) {
+      const bx = biasX || 0, bz = biasZ || 0;
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * TAU;
+        const speed = (2.2 + Math.random() * 7.5) * (0.55 + power * 0.65);
+        let col;
+        if (color && Math.random() < 0.45) {
+          col = M.mix3(color, [1, 1, 1], 0.55);
+        } else {
+          col = SPARK_COLORS[(Math.random() * SPARK_COLORS.length) | 0];
+        }
+        this.addParticle(
+          x, y, z,
+          Math.cos(ang) * speed + bx * 4,
+          1.8 + Math.random() * 6 * (0.55 + power * 0.6),
+          Math.sin(ang) * speed + bz * 4,
+          0.3 + Math.random() * 0.55,
+          0.10 + Math.random() * 0.24,
+          col[0], col[1], col[2], 0.95, 19, 1.15
+        );
+      }
+      this.trimParticles();
+    }
+
+    emitBoostParticles(dt) {
+      const step = 0.028;
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.boosting) {
+          car.flameAcc = 0;
+          continue;
+        }
+        car.flameAcc += dt;
+        while (car.flameAcc >= step) {
+          car.flameAcc -= step;
+          const fx = Math.sin(car.angle), fz = Math.cos(car.angle);
+          const rx = -fz, rz = fx;
+          const side = (Math.random() - 0.5) * 0.5;
+          const back = 1.25 + Math.random() * 0.25;
+          const px = car.x - fx * back + rx * side;
+          const pz = car.z - fz * back + rz * side;
+          const sp = 2 + Math.random() * 3;
+          const col = Math.random() < 0.35 ? [1, 0.58, 0.2] : M.mix3(car.color, [1, 0.95, 0.85], 0.45);
+          this.addParticle(
+            px, 0.4 + Math.random() * 0.18, pz,
+            car.vx * 0.25 - fx * sp + rx * ((Math.random() - 0.5) * 1.4),
+            0.5 + Math.random() * 1.4,
+            car.vz * 0.25 - fz * sp + rz * ((Math.random() - 0.5) * 1.4),
+            0.26 + Math.random() * 0.22,
+            0.30 + Math.random() * 0.28,
+            col[0] * 1.3, col[1] * 1.3, col[2] * 1.3, 0.8, -1.2, 2.2
+          );
+        }
+      }
+      this.trimParticles();
+    }
+
+    spawnConfetti(count) {
+      const palette = [
+        [1.0, 0.3, 0.6],
+        [0.25, 0.9, 1.0],
+        [1.0, 0.8, 0.25],
+        [0.5, 0.95, 0.5],
+        [0.68, 0.45, 1.0]
+      ];
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * TAU;
+        const r = Math.sqrt(Math.random()) * 17;
+        const col = palette[(Math.random() * palette.length) | 0];
+        this.addParticle(
+          Math.sin(a) * r, 8 + Math.random() * 7, Math.cos(a) * r,
+          (Math.random() - 0.5) * 3.5, -1 - Math.random() * 2, (Math.random() - 0.5) * 3.5,
+          3.4 + Math.random() * 2.2,
+          0.2 + Math.random() * 0.24,
+          col[0], col[1], col[2], 0.95, 5.5, 0.55
+        );
+      }
+      this.trimParticles();
+    }
+
+    updateParticles(dt) {
+      const ps = this.particles;
+      for (let i = ps.length - 1; i >= 0; i--) {
+        const p = ps[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          ps[i] = ps[ps.length - 1];
+          ps.pop();
+          continue;
+        }
+        p.vy -= p.gravity * dt;
+        const drag = Math.exp(-p.drag * dt);
+        p.vx *= drag;
+        p.vy *= drag;
+        p.vz *= drag;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        if (p.y < 0.06) {
+          p.y = 0.06;
+          if (p.vy < 0) p.vy = -p.vy * 0.32;
+          p.vx *= 0.72;
+          p.vz *= 0.72;
+        }
+      }
+    }
+
+    /* ---------------- Caméra ---------------- */
+
+    updateCamera(dt) {
+      if (this.state === 'menu') {
+        const a = this.time * 0.115 + 0.6;
+        this.camera.eye[0] = Math.sin(a) * 29.6;
+        this.camera.eye[1] = 15.4;
+        this.camera.eye[2] = Math.cos(a) * 29.6;
+        this.camera.target[0] = 0;
+        this.camera.target[1] = 1.0;
+        this.camera.target[2] = 0;
+        this.camera.fov = 52;
+        return;
+      }
+
+      if (this.state === 'ended') {
+        const a = this.time * 0.17 + 1.1;
+        this.camera.eye[0] = Math.sin(a) * 28.4;
+        this.camera.eye[1] = 12.6;
+        this.camera.eye[2] = Math.cos(a) * 28.4;
+        this.camera.target[0] = 0;
+        this.camera.target[1] = 1.2;
+        this.camera.target[2] = 0;
+        this.camera.fov = 54;
+        return;
+      }
+
+      const p = this.player;
+      const fx = Math.sin(p.angle), fz = Math.cos(p.angle);
+
+      // Écrans étroits (téléphone en portrait) : reculer et élargir le champ.
+      const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+      const narrow = M.clamp((1.25 - aspect) / 0.8, 0, 1);
+      const chaseDist = 7.6 + narrow * 3.0;
+      const chaseHeight = 4.75 + narrow * 1.25;
+
+      let ex = p.x - fx * chaseDist;
+      let ez = p.z - fz * chaseDist;
+      const er = Math.hypot(ex, ez);
+      const maxR = 28.3;
+      if (er > maxR) {
+        ex *= maxR / er;
+        ez *= maxR / er;
+      }
+      const ey = chaseHeight + (this.state === 'countdown' ? 0.35 : 0);
+      const desired = [ex, ey, ez];
+      const target = [p.x + fx * 3.1, 1.35 + narrow * 0.15, p.z + fz * 3.1];
+      const fovTarget = 58 + narrow * 9 + (p.boosting ? 5.5 : 0);
+
+      if (this.snapCamera) {
+        this.camPos[0] = desired[0];
+        this.camPos[1] = desired[1];
+        this.camPos[2] = desired[2];
+        this.camTarget[0] = target[0];
+        this.camTarget[1] = target[1];
+        this.camTarget[2] = target[2];
+        this.camFov = fovTarget;
+        this.snapCamera = false;
+      } else {
+        const k = 1 - Math.exp(-6.5 * dt);
+        const kt = 1 - Math.exp(-9 * dt);
+        this.camPos[0] += (desired[0] - this.camPos[0]) * k;
+        this.camPos[1] += (desired[1] - this.camPos[1]) * k;
+        this.camPos[2] += (desired[2] - this.camPos[2]) * k;
+        this.camTarget[0] += (target[0] - this.camTarget[0]) * kt;
+        this.camTarget[1] += (target[1] - this.camTarget[1]) * kt;
+        this.camTarget[2] += (target[2] - this.camTarget[2]) * kt;
+        this.camFov += (fovTarget - this.camFov) * (1 - Math.exp(-5 * dt));
+      }
+
+      let sx = 0, sy = 0;
+      if (this.shake > 0.002) {
+        sx = (Math.random() * 2 - 1) * this.shake * 0.55;
+        sy = (Math.random() * 2 - 1) * this.shake * 0.4;
+      }
+
+      this.camera.eye[0] = this.camPos[0] + sx;
+      this.camera.eye[1] = this.camPos[1] + sy;
+      this.camera.eye[2] = this.camPos[2] + sx * 0.35;
+      this.camera.target[0] = this.camTarget[0] + sx * 0.35;
+      this.camera.target[1] = this.camTarget[1] + sy * 0.35;
+      this.camera.target[2] = this.camTarget[2];
+      this.camera.fov = this.camFov + this.shake * 2.0;
+    }
+
+    /* ---------------- HUD ---------------- */
+
+    updateHud() {
+      if (!this.hudVisible) return;
+      const p = this.player;
+
+      if (p.score !== this.lastScoreShown) {
+        const prev = this.lastScoreShown;
+        this.dom.scoreValue.textContent = formatScore(p.score);
+        if (prev >= 0 && p.score > prev) {
+          this.dom.scorePanel.classList.remove('bump');
+          void this.dom.scorePanel.offsetWidth;
+          this.dom.scorePanel.classList.add('bump');
+        }
+        this.lastScoreShown = p.score;
+      }
+
+      const remain = Math.max(0, Math.ceil(this.matchTime));
+      const timerText = Math.floor(remain / 60) + ':' + String(remain % 60).padStart(2, '0');
+      if (timerText !== this.lastTimerShown) {
+        this.dom.timerValue.textContent = timerText;
+        this.lastTimerShown = timerText;
+      }
+      this.dom.timerPanel.classList.toggle('urgent', this.state === 'playing' && remain <= 10);
+
+      const pct = Math.round(p.boost * 100);
+      if (pct !== this.lastBoostShown) {
+        this.dom.boostFill.style.width = pct + '%';
+        const track = this.dom.boostFill.parentNode;
+        if (track && track.setAttribute) track.setAttribute('aria-valuenow', String(pct));
+        this.lastBoostShown = pct;
+      }
+      this.dom.boostPanel.classList.toggle('active', p.boosting);
+      this.dom.boostPanel.classList.toggle('empty', p.boostLocked || p.boost < 0.05);
+
+      if (this.time - this.lastLbUpdate > 0.12) {
+        this.lastLbUpdate = this.time;
+        this.updateLeaderboard(false);
+      }
+    }
+  }
+
+  global.Game = Game;
+
+  function boot() {
+    try {
+      global.carambole = new Game();
+    } catch (err) {
+      if (global.console && console.error) console.error(err);
+      const menu = $('menu');
+      const error = $('webgl-error');
+      const mute = $('mute-btn');
+      if (menu) menu.classList.add('hidden');
+      if (error) error.classList.remove('hidden');
+      if (mute) mute.style.display = 'none';
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})(window);

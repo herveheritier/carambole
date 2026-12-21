@@ -1,0 +1,730 @@
+/* Moteur de rendu WebGL 1 natif : shaders, géométrie et scène foraine. Aucune bibliothèque externe. */
+(function (global) {
+  'use strict';
+
+  const M = global.M;
+  const TAU = Math.PI * 2;
+
+  const VERT_LIT = [
+    'attribute vec3 aPosition;',
+    'attribute vec3 aNormal;',
+    'uniform mat4 uMVP;',
+    'uniform mat4 uModel;',
+    'uniform mat3 uNormalMat;',
+    'varying vec3 vNormal;',
+    'varying vec3 vWorldPos;',
+    'void main() {',
+    '  vec4 world = uModel * vec4(aPosition, 1.0);',
+    '  vWorldPos = world.xyz;',
+    '  vNormal = normalize(uNormalMat * aNormal);',
+    '  gl_Position = uMVP * vec4(aPosition, 1.0);',
+    '}'
+  ].join('\n');
+
+  const FRAG_LIT = [
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH',
+    'precision highp float;',
+    '#else',
+    'precision mediump float;',
+    '#endif',
+    'varying vec3 vNormal;',
+    'varying vec3 vWorldPos;',
+    'uniform vec3 uCamPos;',
+    'uniform vec3 uTint;',
+    'uniform vec3 uFogColor;',
+    'uniform float uFogDensity;',
+    'uniform float uEmissive;',
+    'uniform float uSpecular;',
+    'uniform float uAlpha;',
+    'uniform float uFloorMode;',
+    'void main() {',
+    '  vec3 base = uTint;',
+    '  if (uFloorMode > 0.5) {',
+    '    vec2 p = vWorldPos.xz;',
+    '    vec2 cell = floor(p * 0.44);',
+    '    float checker = mod(cell.x + cell.y + 40.0, 2.0);',
+    '    base = mix(vec3(0.05, 0.06, 0.12), vec3(0.105, 0.11, 0.195), checker);',
+    '    float r = length(p);',
+    '    float lane = 0.0;',
+    '    lane += 1.0 - smoothstep(0.055, 0.19, abs(r - 7.5));',
+    '    lane += 1.0 - smoothstep(0.055, 0.19, abs(r - 15.0));',
+    '    base += vec3(0.04, 0.13, 0.17) * lane * 0.6;',
+    '    float ring = 1.0 - smoothstep(0.05, 0.22, abs(r - 3.3));',
+    '    base += vec3(0.20, 0.085, 0.02) * ring * 0.75;',
+    '    base += vec3(0.05, 0.03, 0.09) * smoothstep(19.0, 23.5, r) * 0.8;',
+    '  }',
+    '  vec3 N = normalize(vNormal);',
+    '  vec3 L = normalize(vec3(0.42, 0.82, 0.38));',
+    '  float ndl = max(dot(N, L), 0.0);',
+    '  float hemi = N.y * 0.5 + 0.5;',
+    '  vec3 ambient = mix(vec3(0.15, 0.16, 0.27), vec3(0.35, 0.35, 0.48), hemi);',
+    '  vec3 V = normalize(uCamPos - vWorldPos);',
+    '  vec3 H = normalize(L + V);',
+    '  float spec = pow(max(dot(N, H), 0.0), 42.0) * uSpecular;',
+    '  vec3 lit = base * (ambient + vec3(1.0, 0.90, 0.80) * ndl * 0.95) + vec3(1.0, 0.93, 0.82) * spec;',
+    '  float rim = pow(1.0 - max(dot(N, V), 0.0), 2.5);',
+    '  lit += base * vec3(0.25, 0.35, 0.65) * rim * 0.45;',
+    '  vec3 color = mix(lit, base, clamp(uEmissive, 0.0, 1.0));',
+    '  float dist = length(uCamPos - vWorldPos);',
+    '  float fog = 1.0 - exp(-uFogDensity * dist * dist);',
+    '  color = mix(color, uFogColor, clamp(fog, 0.0, 0.55) * (1.0 - uFloorMode * 0.55));',
+    '  gl_FragColor = vec4(color, uAlpha);',
+    '}'
+  ].join('\n');
+
+  const VERT_SKY = [
+    'attribute vec2 aPos;',
+    'varying vec2 vUV;',
+    'void main() {',
+    '  vUV = aPos * 0.5 + 0.5;',
+    '  gl_Position = vec4(aPos, 0.0, 1.0);',
+    '}'
+  ].join('\n');
+
+  const FRAG_SKY = [
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH',
+    'precision highp float;',
+    '#else',
+    'precision mediump float;',
+    '#endif',
+    'varying vec2 vUV;',
+    'uniform float uTime;',
+    'uniform float uAspect;',
+    'float hash(vec2 p) {',
+    '  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);',
+    '}',
+    'void main() {',
+    '  float h = clamp(vUV.y, 0.0, 1.0);',
+    '  vec3 top = vec3(0.018, 0.024, 0.075);',
+    '  vec3 mid = vec3(0.07, 0.045, 0.16);',
+    '  vec3 horizon = vec3(0.22, 0.075, 0.25);',
+    '  vec3 col = mix(mid, top, smoothstep(0.25, 1.0, h));',
+    '  col = mix(horizon, col, smoothstep(0.0, 0.36, h));',
+    '  float glow = exp(-pow((h - 0.08) * 6.0, 2.0));',
+    '  col += vec3(0.22, 0.06, 0.20) * glow * 0.45;',
+    '  vec2 uv = vec2(vUV.x * uAspect, vUV.y);',
+    '  vec2 grid = uv * vec2(130.0, 85.0);',
+    '  vec2 id = floor(grid);',
+    '  vec2 f = fract(grid) - 0.5;',
+    '  float rnd = hash(id);',
+    '  if (vUV.y > 0.26 && rnd > 0.976) {',
+    '    vec2 off = (vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5) * 0.62;',
+    '    float d = length(f - off);',
+    '    float tw = 0.65 + 0.35 * sin(uTime * (1.0 + rnd * 4.0) + rnd * 40.0);',
+    '    float star = smoothstep(0.085, 0.0, d) * tw;',
+    '    col += vec3(0.75, 0.85, 1.0) * star;',
+    '  }',
+    '  gl_FragColor = vec4(col, 1.0);',
+    '}'
+  ].join('\n');
+
+  const VERT_FX = [
+    'attribute vec3 aPosition;',
+    'attribute vec4 aColor;',
+    'attribute float aSize;',
+    'uniform mat4 uViewProj;',
+    'uniform float uPointScale;',
+    'varying vec4 vColor;',
+    'void main() {',
+    '  vec4 clip = uViewProj * vec4(aPosition, 1.0);',
+    '  gl_Position = clip;',
+    '  gl_PointSize = clamp(aSize * uPointScale / max(clip.w, 0.25), 1.0, 96.0);',
+    '  vColor = aColor;',
+    '}'
+  ].join('\n');
+
+  const FRAG_FX = [
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH',
+    'precision highp float;',
+    '#else',
+    'precision mediump float;',
+    '#endif',
+    'varying vec4 vColor;',
+    'void main() {',
+    '  vec2 d = gl_PointCoord - 0.5;',
+    '  float r = length(d) * 2.0;',
+    '  if (r > 1.0) discard;',
+    '  float a = pow(1.0 - r, 1.7);',
+    '  gl_FragColor = vec4(vColor.rgb, vColor.a * a);',
+    '}'
+  ].join('\n');
+
+  const ACCENTS = [
+    [1.0, 0.24, 0.58],
+    [0.16, 0.82, 1.0],
+    [1.0, 0.75, 0.25],
+    [0.62, 0.42, 1.0]
+  ];
+  const LAMP_COLORS = [
+    [0.15, 0.88, 1.0],
+    [1.0, 0.25, 0.58],
+    [1.0, 0.76, 0.26],
+    [0.62, 0.42, 1.0]
+  ];
+
+  /* ---------------- Construction de maillages ---------------- */
+
+  function MeshBuilder() {
+    this.data = [];
+  }
+
+  MeshBuilder.prototype.vert = function (px, py, pz, nx, ny, nz) {
+    this.data.push(px, py, pz, nx, ny, nz);
+  };
+
+  MeshBuilder.prototype.tri = function (a, b, c) {
+    this.data.push(
+      a[0], a[1], a[2], a[3], a[4], a[5],
+      b[0], b[1], b[2], b[3], b[4], b[5],
+      c[0], c[1], c[2], c[3], c[4], c[5]
+    );
+  };
+
+  MeshBuilder.prototype.quad = function (a, b, c, d) {
+    this.tri(a, b, c);
+    this.tri(a, c, d);
+  };
+
+  function buildBox() {
+    const b = new MeshBuilder();
+    const faces = [
+      [[0.5, -0.5, -0.5], [0.5, 0.5, -0.5], [0.5, 0.5, 0.5], [0.5, -0.5, 0.5], [1, 0, 0]],
+      [[-0.5, -0.5, 0.5], [-0.5, 0.5, 0.5], [-0.5, 0.5, -0.5], [-0.5, -0.5, -0.5], [-1, 0, 0]],
+      [[-0.5, 0.5, -0.5], [-0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.5, 0.5, -0.5], [0, 1, 0]],
+      [[-0.5, -0.5, 0.5], [-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [0, -1, 0]],
+      [[-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.5, 0.5, 0.5], [-0.5, 0.5, 0.5], [0, 0, 1]],
+      [[0.5, -0.5, -0.5], [-0.5, -0.5, -0.5], [-0.5, 0.5, -0.5], [0.5, 0.5, -0.5], [0, 0, -1]]
+    ];
+    for (let i = 0; i < faces.length; i++) {
+      const f = faces[i];
+      const n = f[4];
+      const v = f.slice(0, 4).map(function (p) { return [p[0], p[1], p[2], n[0], n[1], n[2]]; });
+      b.quad(v[0], v[1], v[2], v[3]);
+    }
+    return b.data;
+  }
+
+  function buildCylinder(segments, topRadius, bottomRadius, inward, caps) {
+    const b = new MeshBuilder();
+    const slope = bottomRadius - topRadius;
+
+    for (let i = 0; i < segments; i++) {
+      const a0 = i / segments * TAU;
+      const a1 = (i + 1) / segments * TAU;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0);
+      const c1 = Math.cos(a1), s1 = Math.sin(a1);
+
+      let n0x = c0, n0y = slope, n0z = s0;
+      let n1x = c1, n1y = slope, n1z = s1;
+      let l0 = Math.hypot(n0x, n0y, n0z) || 1;
+      let l1 = Math.hypot(n1x, n1y, n1z) || 1;
+      n0x /= l0; n0y /= l0; n0z /= l0;
+      n1x /= l1; n1y /= l1; n1z /= l1;
+      if (inward) {
+        n0x = -n0x; n0y = -n0y; n0z = -n0z;
+        n1x = -n1x; n1y = -n1y; n1z = -n1z;
+      }
+
+      const bl = [bottomRadius * c0, -0.5, bottomRadius * s0, n0x, n0y, n0z];
+      const br = [bottomRadius * c1, -0.5, bottomRadius * s1, n1x, n1y, n1z];
+      const tr = [topRadius * c1, 0.5, topRadius * s1, n1x, n1y, n1z];
+      const tl = [topRadius * c0, 0.5, topRadius * s0, n0x, n0y, n0z];
+      b.quad(bl, br, tr, tl);
+
+      if (caps) {
+        const cb = [0, -0.5, 0, 0, -1, 0];
+        const ct = [0, 0.5, 0, 0, 1, 0];
+        const p0b = [bottomRadius * c0, -0.5, bottomRadius * s0, 0, -1, 0];
+        const p1b = [bottomRadius * c1, -0.5, bottomRadius * s1, 0, -1, 0];
+        const p0t = [topRadius * c0, 0.5, topRadius * s0, 0, 1, 0];
+        const p1t = [topRadius * c1, 0.5, topRadius * s1, 0, 1, 0];
+        b.tri(cb, p1b, p0b);
+        b.tri(ct, p0t, p1t);
+      }
+    }
+    return b.data;
+  }
+
+  function spherePoint(latIndex, lonIndex, latSegments, lonSegments) {
+    const phi = latIndex / latSegments * Math.PI;
+    const theta = lonIndex / lonSegments * TAU;
+    const y = Math.cos(phi);
+    const r = Math.sin(phi);
+    const x = r * Math.cos(theta);
+    const z = r * Math.sin(theta);
+    return [x, y, z, x, y, z];
+  }
+
+  function buildSphere(latSegments, lonSegments) {
+    const b = new MeshBuilder();
+    for (let iy = 0; iy < latSegments; iy++) {
+      for (let ix = 0; ix < lonSegments; ix++) {
+        const p00 = spherePoint(iy, ix, latSegments, lonSegments);
+        const p01 = spherePoint(iy, ix + 1, latSegments, lonSegments);
+        const p10 = spherePoint(iy + 1, ix, latSegments, lonSegments);
+        const p11 = spherePoint(iy + 1, ix + 1, latSegments, lonSegments);
+        b.quad(p00, p10, p11, p01);
+      }
+    }
+    return b.data;
+  }
+
+  function buildTorus(majorSegments, minorSegments, tubeRadius) {
+    const b = new MeshBuilder();
+    function point(u, v) {
+      const cu = Math.cos(u), su = Math.sin(u);
+      const cv = Math.cos(v), sv = Math.sin(v);
+      const r = 1 + tubeRadius * cv;
+      return [r * cu, tubeRadius * sv, r * su, cv * cu, sv, cv * su];
+    }
+    for (let i = 0; i < majorSegments; i++) {
+      const u0 = i / majorSegments * TAU;
+      const u1 = (i + 1) / majorSegments * TAU;
+      for (let j = 0; j < minorSegments; j++) {
+        const v0 = j / minorSegments * TAU;
+        const v1 = (j + 1) / minorSegments * TAU;
+        b.quad(point(u0, v0), point(u1, v0), point(u1, v1), point(u0, v1));
+      }
+    }
+    return b.data;
+  }
+
+  function buildDisk(segments) {
+    const b = new MeshBuilder();
+    for (let i = 0; i < segments; i++) {
+      const a0 = i / segments * TAU;
+      const a1 = (i + 1) / segments * TAU;
+      const center = [0, 0, 0, 0, 1, 0];
+      const p0 = [Math.cos(a0), 0, Math.sin(a0), 0, 1, 0];
+      const p1 = [Math.cos(a1), 0, Math.sin(a1), 0, 1, 0];
+      b.tri(center, p0, p1);
+    }
+    return b.data;
+  }
+
+  /* ---------------- Renderer ---------------- */
+
+  class Renderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      const opts = {
+        antialias: true,
+        alpha: false,
+        depth: true,
+        stencil: false,
+        powerPreference: 'high-performance'
+      };
+      const gl = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
+      if (!gl) throw new Error('Contexte WebGL indisponible');
+      this.gl = gl;
+
+      this.time = 0;
+      this.viewProj = null;
+      this.camPos = [0, 10, 0];
+
+      this.sky = this._makeProgram(VERT_SKY, FRAG_SKY, [
+        ['aPos', 0]
+      ], ['uTime', 'uAspect']);
+      this.lit = this._makeProgram(VERT_LIT, FRAG_LIT, [
+        ['aPosition', 0],
+        ['aNormal', 1]
+      ], [
+        'uMVP', 'uModel', 'uNormalMat', 'uCamPos', 'uTint', 'uFogColor',
+        'uFogDensity', 'uEmissive', 'uSpecular', 'uAlpha', 'uFloorMode'
+      ]);
+      this.fx = this._makeProgram(VERT_FX, FRAG_FX, [
+        ['aPosition', 0],
+        ['aColor', 1],
+        ['aSize', 2]
+      ], ['uViewProj', 'uPointScale']);
+
+      this.meshes = {
+        box: this._makeMesh(buildBox()),
+        cylinder: this._makeMesh(buildCylinder(24, 1, 1, false, true)),
+        wall: this._makeMesh(buildCylinder(80, 1, 1, true, false)),
+        beam: this._makeMesh(buildCylinder(24, 1, 0.08, false, false)),
+        sphere: this._makeMesh(buildSphere(12, 20)),
+        torus: this._makeMesh(buildTorus(40, 10, 0.12)),
+        ring: this._makeMesh(buildTorus(64, 8, 0.012)),
+        disk: this._makeMesh(buildDisk(96))
+      };
+
+      this.skyBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.skyBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+
+      this.fxCapacity = 4500;
+      this.fxData = new Float32Array(this.fxCapacity * 8);
+      this.fxBuffer = gl.createBuffer();
+
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.clearColor(0.02, 0.02, 0.08, 1);
+    }
+
+    _compile(type, source) {
+      const gl = this.gl;
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        const log = gl.getShaderInfoLog(shader);
+        gl.deleteShader(shader);
+        throw new Error('Erreur de compilation shader : ' + log);
+      }
+      return shader;
+    }
+
+    _makeProgram(vertSrc, fragSrc, attribs, uniforms) {
+      const gl = this.gl;
+      const vs = this._compile(gl.VERTEX_SHADER, vertSrc);
+      const fs = this._compile(gl.FRAGMENT_SHADER, fragSrc);
+      const program = gl.createProgram();
+      gl.attachShader(program, vs);
+      gl.attachShader(program, fs);
+      for (let i = 0; i < attribs.length; i++) {
+        gl.bindAttribLocation(program, attribs[i][1], attribs[i][0]);
+      }
+      gl.linkProgram(program);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        const log = gl.getProgramInfoLog(program);
+        gl.deleteProgram(program);
+        throw new Error('Erreur de liaison du programme : ' + log);
+      }
+      const loc = {};
+      for (let i = 0; i < uniforms.length; i++) {
+        loc[uniforms[i]] = gl.getUniformLocation(program, uniforms[i]);
+      }
+      return { program: program, loc: loc };
+    }
+
+    _makeMesh(data) {
+      const gl = this.gl;
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      return { buffer: buffer, count: data.length / 6 };
+    }
+
+    _bindMesh(mesh) {
+      const gl = this.gl;
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      gl.disableVertexAttribArray(2);
+    }
+
+    _resize() {
+      const canvas = this.canvas;
+      const dpr = Math.min(global.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+      const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      this.gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+
+    _lit(mesh, model, tint, opts) {
+      const gl = this.gl;
+      const loc = this.lit.loc;
+      const o = opts || {};
+      gl.uniformMatrix4fv(loc.uMVP, false, M.mul(this.viewProj, model));
+      gl.uniformMatrix4fv(loc.uModel, false, model);
+      gl.uniformMatrix3fv(loc.uNormalMat, false, M.normalMat3(model));
+      gl.uniform3f(loc.uTint, tint[0], tint[1], tint[2]);
+      gl.uniform1f(loc.uEmissive, o.emissive || 0);
+      gl.uniform1f(loc.uSpecular, o.specular || 0);
+      gl.uniform1f(loc.uAlpha, o.alpha === undefined ? 1 : o.alpha);
+      gl.uniform1f(loc.uFloorMode, o.floorMode ? 1 : 0);
+      this._bindMesh(mesh);
+      gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+    }
+
+    _drawSky(aspect) {
+      const gl = this.gl;
+      gl.useProgram(this.sky.program);
+      gl.uniform1f(this.sky.loc.uTime, this.time);
+      gl.uniform1f(this.sky.loc.uAspect, aspect);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.skyBuffer);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.disableVertexAttribArray(1);
+      gl.disableVertexAttribArray(2);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    _drawArena(time) {
+      const meshes = this.meshes;
+      const box = meshes.box;
+      const cyl = meshes.cylinder;
+      const sphere = meshes.sphere;
+      const ring = meshes.ring;
+
+      // Sol extérieur sombre, puis piste quadrillée.
+      this._lit(meshes.disk, M.mul(M.T(0, -0.06, 0), M.S(52, 1, 52)), [0.045, 0.05, 0.1], { emissive: 0.35, specular: 0.02 });
+      this._lit(meshes.disk, M.mul(M.T(0, 0, 0), M.S(24.5, 1, 24.5)), [1, 1, 1], { emissive: 0, specular: 0.12, floorMode: 1 });
+
+      // Cercles lumineux au sol.
+      this._lit(ring, M.mul(M.T(0, 0.05, 0), M.S(23.45, 4.0, 23.45)), [0.36, 0.22, 0.78], { emissive: 0.8 });
+      this._lit(ring, M.mul(M.T(0, 0.052, 0), M.S(15.0, 4.4, 15.0)), [0.95, 0.2, 0.52], { emissive: 0.72 });
+      this._lit(ring, M.mul(M.T(0, 0.054, 0), M.S(7.5, 4.4, 7.5)), [0.08, 0.72, 0.9], { emissive: 0.8 });
+      this._lit(ring, M.mul(M.T(0, 0.055, 0), M.S(3.25, 4.6, 3.25)), [1.0, 0.72, 0.2], { emissive: 0.92 });
+      this._lit(cyl, M.mul(M.T(0, 0.035, 0), M.S(0.9, 0.06, 0.9)), [1.0, 0.74, 0.24], { emissive: 0.85, specular: 0.2 });
+
+      // Paroi intérieure de l'arène.
+      this._lit(meshes.wall, M.mul(M.T(0, 0.75, 0), M.S(24, 1.5, 24)), [0.075, 0.065, 0.17], { emissive: 0.22, specular: 0.18 });
+
+      // Panneaux décoratifs sur la paroi.
+      const panelCount = 20;
+      for (let i = 0; i < panelCount; i++) {
+        const a = (i + 0.5) / panelCount * TAU;
+        const bright = i % 5 === 0;
+        const tint = bright
+          ? ACCENTS[(i / 5) % ACCENTS.length]
+          : (i % 2 ? [0.13, 0.085, 0.25] : [0.09, 0.07, 0.2]);
+        const local = M.mul(M.T(Math.sin(a) * 23.86, 0.82, Math.cos(a) * 23.86), M.mul(M.RY(a), M.S(5.7, 0.76, 0.16)));
+        this._lit(box, local, tint, { emissive: bright ? 0.55 : 0.12, specular: bright ? 0.35 : 0.15 });
+      }
+
+      // Bourrelet néon et liseré du bas.
+      this._lit(ring, M.mul(M.T(0, 1.56, 0), M.S(24, 20, 24)), [1.0, 0.22, 0.55], { emissive: 0.65, specular: 0.3 });
+      this._lit(ring, M.mul(M.T(0, 0.34, 0), M.S(23.93, 4.2, 23.93)), [0.15, 0.82, 1.0], { emissive: 1.0 });
+
+      // Lampes autour de l'arène.
+      const lampCount = 12;
+      for (let i = 0; i < lampCount; i++) {
+        const a = (i + 0.5) / lampCount * TAU;
+        const x = Math.sin(a) * 29.2;
+        const z = Math.cos(a) * 29.2;
+        const col = LAMP_COLORS[i % LAMP_COLORS.length];
+        this._lit(cyl, M.mul(M.T(x, 0.3, z), M.S(0.42, 0.6, 0.42)), [0.12, 0.13, 0.24], { emissive: 0.1, specular: 0.3 });
+        this._lit(cyl, M.mul(M.T(x, 3.05, z), M.S(0.15, 5.5, 0.15)), [0.2, 0.21, 0.33], { emissive: 0.08, specular: 0.65 });
+        this._lit(sphere, M.mul(M.T(x, 6.05, z), M.S(0.42, 0.42, 0.42)), col, { emissive: 1.0 });
+      }
+      void time;
+    }
+
+    _drawCarBody(car, time) {
+      const meshes = this.meshes;
+      const box = meshes.box;
+      const cyl = meshes.cylinder;
+      const sphere = meshes.sphere;
+      const torus = meshes.torus;
+      const base = M.mul(M.T(car.x, 0, car.z), M.RY(car.angle));
+
+      const col = car.color;
+      const dark = M.scale3(col, 0.5);
+      const light = M.mix3(col, [1, 1, 1], 0.38);
+      const rubber = [0.035, 0.038, 0.055];
+      const metal = [0.17, 0.18, 0.28];
+      const seat = [0.10, 0.075, 0.18];
+      const PI = Math.PI;
+
+      const put = function (mesh, local, tint, emissive, specular) {
+        this._lit(mesh, M.mul(base, local), tint, {
+          emissive: emissive || 0,
+          specular: specular === undefined ? 0.35 : specular
+        });
+      }.bind(this);
+
+      // Châssis et tablier.
+      put(box, M.mul(M.T(0, 0.56, 0), M.S(1.5, 0.42, 2.15)), dark, 0.04, 0.35);
+      put(box, M.mul(M.T(0, 0.82, 0), M.S(1.24, 0.22, 1.86)), col, 0.10, 0.55);
+      put(box, M.mul(M.T(0.75, 0.47, 0), M.S(0.18, 0.26, 1.75)), light, 0.06, 0.4);
+      put(box, M.mul(M.T(-0.75, 0.47, 0), M.S(0.18, 0.26, 1.75)), light, 0.06, 0.4);
+
+      // Bourrelet de pare-chocs et butoirs avant / arrière.
+      put(torus, M.mul(M.T(0, 0.43, 0), M.S(1.06, 0.9, 1.30)), M.mix3(col, [1, 1, 1], 0.08), 0.12, 0.5);
+      put(box, M.mul(M.T(0, 0.46, 1.06), M.S(1.55, 0.28, 0.26)), light, 0.1, 0.45);
+      put(box, M.mul(M.T(0, 0.46, -1.06), M.S(1.55, 0.28, 0.26)), light, 0.1, 0.45);
+      put(box, M.mul(M.T(0, 0.94, 0.62), M.S(0.42, 0.03, 0.66)), light, 0.2, 0.4);
+
+      // Siège.
+      put(box, M.mul(M.T(0, 0.99, -0.22), M.S(0.86, 0.16, 0.82)), seat, 0, 0.25);
+      put(box, M.mul(M.T(0, 1.22, -0.56), M.S(0.86, 0.62, 0.22)), seat, 0, 0.25);
+      put(box, M.mul(M.T(0, 1.22, -0.68), M.S(0.6, 0.4, 0.05)), M.mix3(col, [1, 1, 1], 0.16), 0.16, 0.35);
+
+      // Volant.
+      put(torus, M.mul(M.T(0, 1.25, 0.28), M.mul(M.RX(-1.0), M.S(0.20, 0.8, 0.20))), [0.07, 0.07, 0.11], 0, 0.5);
+
+      // Pilote.
+      put(cyl, M.mul(M.T(0, 1.28, -0.18), M.S(0.25, 0.5, 0.22)), M.mix3(col, [0.08, 0.09, 0.16], 0.55), 0.02, 0.25);
+      put(sphere, M.mul(M.T(0, 1.76, -0.10), M.S(0.30, 0.31, 0.30)), light, 0.05, 0.75);
+      put(box, M.mul(M.T(0, 1.78, 0.115), M.S(0.42, 0.13, 0.18)), [0.025, 0.035, 0.06], 0.05, 1.0);
+
+      // Phares et feux arrière.
+      put(sphere, M.mul(M.T(0.42, 0.86, 0.96), M.S(0.07, 0.07, 0.07)), [1, 0.95, 0.72], 1.0, 0);
+      put(sphere, M.mul(M.T(-0.42, 0.86, 0.96), M.S(0.07, 0.07, 0.07)), [1, 0.95, 0.72], 1.0, 0);
+      put(box, M.mul(M.T(0.43, 0.83, -0.985), M.S(0.28, 0.10, 0.08)), [1, 0.13, 0.34], 1.0, 0);
+      put(box, M.mul(M.T(-0.43, 0.83, -0.985), M.S(0.28, 0.10, 0.08)), [1, 0.13, 0.34], 1.0, 0);
+
+      // Roues.
+      const wheelRot = M.RZ(PI / 2);
+      for (let ix = -1; ix <= 1; ix += 2) {
+        for (let iz = -1; iz <= 1; iz += 2) {
+          const wheel = M.mul(M.T(ix * 0.77, 0.32, iz * 0.62), M.mul(wheelRot, M.S(0.27, 0.24, 0.27)));
+          put(cyl, wheel, rubber, 0, 0.12);
+        }
+      }
+
+      // Échappements et antenne.
+      put(cyl, M.mul(M.T(0.32, 0.42, -1.10), M.mul(M.RX(PI / 2), M.S(0.10, 0.3, 0.10))), metal, 0.05, 0.7);
+      put(cyl, M.mul(M.T(-0.32, 0.42, -1.10), M.mul(M.RX(PI / 2), M.S(0.10, 0.3, 0.10))), metal, 0.05, 0.7);
+      put(cyl, M.mul(M.T(-0.46, 1.85, -0.82), M.S(0.024, 1.0, 0.024)), metal, 0.05, 0.6);
+      put(sphere, M.mul(M.T(-0.46, 2.36, -0.82), M.S(0.105, 0.105, 0.105)), light, 1.0, 0);
+
+      // Flammes de turbo aux échappements.
+      if (car.boosting) {
+        const f = 0.2 + 0.07 * Math.sin(time * 38 + car.x * 3);
+        put(sphere, M.mul(M.T(0.32, 0.42, -1.32), M.S(f, f * 1.7, f)), [1, 0.68, 0.22], 1.0, 0);
+        put(sphere, M.mul(M.T(-0.32, 0.42, -1.32), M.S(f, f * 1.7, f)), [1, 0.68, 0.22], 1.0, 0);
+      }
+    }
+
+    _drawShadows(cars) {
+      const gl = this.gl;
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      for (let i = 0; i < cars.length; i++) {
+        const car = cars[i];
+        const model = M.mul(M.T(car.x, 0.026, car.z), M.mul(M.RY(car.angle), M.S(1.75, 1, 2.35)));
+        this._lit(this.meshes.disk, model, [0, 0, 0], { emissive: 1, alpha: 0.44 });
+      }
+    }
+
+    _drawAdditive(scene) {
+      const gl = this.gl;
+      const cars = scene.cars;
+      const player = scene.player;
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+
+      // Halo coloré sous chaque voiture.
+      for (let i = 0; i < cars.length; i++) {
+        const car = cars[i];
+        const model = M.mul(M.T(car.x, 0.09, car.z), M.mul(M.RY(car.angle), M.S(1.26, 0.65, 1.5)));
+        this._lit(this.meshes.torus, model, car.color, { emissive: 1, alpha: car.boosting ? 0.5 : 0.28 });
+      }
+
+      // Anneau repère autour du joueur.
+      if (player) {
+        const pulse = 1.95 + Math.sin(scene.time * 5) * 0.06;
+        const marker = M.mul(M.T(player.x, 0.07, player.z), M.S(pulse, 4.2, pulse));
+        this._lit(this.meshes.ring, marker, [0.2, 0.9, 1.0], { emissive: 1, alpha: 0.55 });
+      }
+
+      // Faisceaux des lampes.
+      const lampCount = 12;
+      for (let i = 0; i < lampCount; i += 2) {
+        const a = (i + 0.5) / lampCount * TAU;
+        const col = LAMP_COLORS[i % LAMP_COLORS.length];
+        const tilt = 0.32 + 0.05 * Math.sin(scene.time * 0.45 + i);
+        const base = M.mul(M.T(Math.sin(a) * 29.2, 6.05, Math.cos(a) * 29.2), M.mul(M.RY(a), M.RX(tilt)));
+        const model = M.mul(base, M.mul(M.T(0, 6.3, 0), M.S(1.9, 12.6, 1.9)));
+        this._lit(this.meshes.beam, model, col, { emissive: 1, alpha: 0.042 });
+      }
+    }
+
+    _drawParticles(particles, fovRadians) {
+      if (!particles || particles.length === 0) return;
+      const gl = this.gl;
+      const data = this.fxData;
+      const cap = this.fxCapacity;
+      let n = 0;
+      for (let i = 0; i < particles.length && n < cap; i++) {
+        const p = particles[i];
+        const o = n * 8;
+        data[o] = p.x;
+        data[o + 1] = p.y;
+        data[o + 2] = p.z;
+        data[o + 3] = p.r;
+        data[o + 4] = p.g;
+        data[o + 5] = p.b;
+        data[o + 6] = p.alpha * Math.min(1, p.life / p.maxLife * 1.6);
+        data[o + 7] = p.size * (0.35 + 0.65 * Math.min(1, p.life / p.maxLife));
+        n++;
+      }
+      if (n === 0) return;
+
+      gl.useProgram(this.fx.program);
+      gl.uniformMatrix4fv(this.fx.loc.uViewProj, false, this.viewProj);
+      const pointScale = this.canvas.height / (2 * Math.tan(fovRadians / 2));
+      gl.uniform1f(this.fx.loc.uPointScale, pointScale);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.fxBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, n * 8), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 12);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 32, 28);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      gl.depthMask(false);
+      gl.drawArrays(gl.POINTS, 0, n);
+    }
+
+    render(scene) {
+      const gl = this.gl;
+      const cam = scene.camera;
+      this._resize();
+
+      const aspect = this.canvas.width / this.canvas.height;
+      const fovRad = cam.fov * Math.PI / 180;
+      const proj = M.perspective(fovRad, aspect, 0.1, 190);
+      const view = M.lookAt(cam.eye, cam.target, [0, 1, 0]);
+      this.viewProj = M.mul(proj, view);
+      this.camPos = cam.eye;
+      this.time = scene.time;
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      gl.clearColor(0.02, 0.02, 0.08, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      // Ciel en fond, sans profondeur.
+      gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(false);
+      gl.disable(gl.BLEND);
+      this._drawSky(aspect);
+
+      // Scène opaque.
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.useProgram(this.lit.program);
+      const loc = this.lit.loc;
+      gl.uniformMatrix4fv(loc.uMVP, false, this.viewProj);
+      gl.uniform3f(loc.uCamPos, this.camPos[0], this.camPos[1], this.camPos[2]);
+      gl.uniform3f(loc.uFogColor, 0.045, 0.035, 0.11);
+      gl.uniform1f(loc.uFogDensity, 0.00024);
+
+      this._drawArena(scene.time);
+
+      const cars = scene.cars;
+      for (let i = 0; i < cars.length; i++) {
+        this._drawCarBody(cars[i], scene.time);
+      }
+
+      // Ombres et halos transparents.
+      gl.enable(gl.BLEND);
+      gl.depthMask(false);
+      this._drawShadows(cars);
+      this._drawAdditive(scene);
+
+      // Particules lumineuses.
+      this._drawParticles(scene.particles, fovRad);
+
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+    }
+  }
+
+  global.Renderer = Renderer;
+})(window);

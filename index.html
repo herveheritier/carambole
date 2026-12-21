@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070816">
+  <meta name="description" content="Carambole : un jeu d'auto-tamponneuses 3D en WebGL natif. Percutez vos rivaux et grimpez au classement.">
+  <title>Carambole — Auto-tamponneuses 3D</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="gl-canvas" aria-label="Arène 3D d'auto-tamponneuses"></canvas>
+    <div id="hurt-flash" aria-hidden="true"></div>
+
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-panel score-panel">
+          <span class="hud-label">Score</span>
+          <strong id="score-value">0</strong>
+        </div>
+        <div class="timer-panel">
+          <span class="hud-label">Temps</span>
+          <strong id="timer-value">1:30</strong>
+        </div>
+        <div class="hud-panel boost-panel" id="boost-panel">
+          <div class="boost-head">
+            <span class="hud-label">Turbo</span>
+            <kbd>Espace</kbd>
+          </div>
+          <div class="boost-track" role="progressbar" aria-label="Jauge de turbo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="55">
+            <div id="boost-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="leaderboard" aria-label="Classement de la manche">
+        <div class="leaderboard-title">Classement</div>
+        <ol id="leaderboard-list"></ol>
+      </aside>
+
+      <div id="controls-hint" class="controls-hint">
+        <span><kbd>ZQSD</kbd> / <kbd>Flèches</kbd> conduire</span>
+        <span><kbd>Espace</kbd> turbo</span>
+        <span><kbd>P</kbd> pause</span>
+      </div>
+
+      <div id="toast-layer" aria-live="polite"></div>
+    </div>
+
+    <div id="countdown" class="countdown" aria-live="assertive"></div>
+
+    <button id="mute-btn" class="round-btn" type="button" aria-label="Couper le son" aria-pressed="false" title="Son (M)">♪</button>
+
+    <section id="menu" class="overlay" aria-labelledby="game-title">
+      <div class="menu-card">
+        <p class="eyebrow">Arène foraine · 6 pilotes · 90 secondes</p>
+        <h1 id="game-title" class="logo">Carambole<span>!</span></h1>
+        <p class="tagline">Foncez, percutez, envoyez valser la concurrence.</p>
+
+        <div class="menu-info">
+          <div class="info-block">
+            <h2>Le but</h2>
+            <p>Percutez vos rivaux lance lancée pour marquer des points. Plus le choc est fort, plus le score grimpe. Le turbo se recharge avec le temps et avec chaque charge réussie.</p>
+          </div>
+          <div class="info-block">
+            <h2>Les commandes</h2>
+            <ul class="control-list">
+              <li><span class="keys"><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> <em>ou</em> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span><span>Conduire</span></li>
+              <li><span class="keys"><kbd class="wide">Espace</kbd></span><span>Turbo</span></li>
+              <li><span class="keys"><kbd>P</kbd> <em>ou</em> <kbd class="wide">Échap</kbd></span><span>Pause</span></li>
+              <li><span class="keys"><kbd>M</kbd></span><span>Couper le son</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <button id="play-btn" class="btn btn-primary" type="button">Entrer dans l’arène <span aria-hidden="true">▶</span></button>
+        <p class="menu-foot">Entrée pour démarrer · Sur mobile, utilisez les boutons à l’écran</p>
+      </div>
+    </section>
+
+    <section id="pause" class="overlay hidden" aria-labelledby="pause-title">
+      <div class="small-card" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <p class="eyebrow">Manche en cours</p>
+        <h2 id="pause-title">Pause</h2>
+        <p class="card-text">Reprenez la course quand vous êtes prêt.</p>
+        <div class="button-row">
+          <button id="resume-btn" class="btn btn-primary" type="button">Reprendre</button>
+          <button id="restart-btn" class="btn btn-ghost" type="button">Recommencer</button>
+          <button id="quit-btn" class="btn btn-ghost" type="button">Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="results" class="overlay hidden" aria-labelledby="result-title">
+      <div class="result-card" role="dialog" aria-modal="true" aria-labelledby="result-title">
+        <p class="eyebrow">Fin de la manche</p>
+        <h2 id="result-title">Beau combat !</h2>
+        <p id="result-subtitle" class="result-subtitle"></p>
+        <ol id="result-list" class="result-list"></ol>
+        <div class="result-stats">
+          <div><span>Score</span><strong id="stat-score">0</strong></div>
+          <div><span>Charges réussies</span><strong id="stat-hits">0</strong></div>
+          <div><span>Meilleur choc</span><strong id="stat-best">0</strong></div>
+        </div>
+        <div class="button-row">
+          <button id="again-btn" class="btn btn-primary" type="button">Rejouer</button>
+          <button id="menu-btn" class="btn btn-ghost" type="button">Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="webgl-error" class="overlay hidden" aria-live="assertive">
+      <div class="small-card">
+        <p class="eyebrow">Oups…</p>
+        <h2>WebGL indisponible</h2>
+        <p class="card-text">Ce jeu a besoin de WebGL pour afficher l’arène. Activez l’accélération matérielle ou essayez un navigateur récent, puis rechargez la page.</p>
+      </div>
+    </section>
+
+    <div id="touch-controls" class="touch-controls">
+      <div class="touch-group touch-steer">
+        <button type="button" class="touch-btn" data-action="left" aria-label="Tourner à gauche">◀</button>
+        <button type="button" class="touch-btn" data-action="right" aria-label="Tourner à droite">▶</button>
+      </div>
+      <div class="touch-group touch-drive">
+        <button type="button" class="touch-btn touch-boost" data-action="boost">Turbo</button>
+        <button type="button" class="touch-btn" data-action="down" aria-label="Reculer">▼</button>
+        <button type="button" class="touch-btn touch-gas" data-action="up" aria-label="Accélérer">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/math.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

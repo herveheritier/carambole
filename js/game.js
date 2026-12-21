@@ -85,29 +85,68 @@
       note: 'Un anneau à sens unique et huit portes à franchir dans l’ordre. Chaque porte rapporte des points, et chaque tour terminé encore plus. Suivez la porte verte.',
       obstacles: [{ shape: 'circle', x: 0, z: 0, r: 7.3, kind: 'island', color: ACCENT_CYAN }],
       race: { gates: 8, radius: 15.2, halfSpan: 7.6, points: 20, lapBonus: 60 }
+    },
+    stadium: {
+      name: 'Grand stade',
+      note: 'Un stade bien plus large que l’arène : deux couronnes de plots et une île centrale pour de longs sprints et de grandes charges.',
+      bound: 42,
+      startRadius: 25,
+      obstacles: [{ shape: 'circle', x: 0, z: 0, r: 6.2, kind: 'island', color: ACCENT_PINK }]
+        .concat(ringPosts(15.5, 8, 0, 1.3, [ACCENT_AMBER, ACCENT_VIOLET]))
+        .concat(ringPosts(31.5, 10, Math.PI / 10, 1.15, [ACCENT_CYAN, ACCENT_PINK]))
+    },
+    grandcircuit: {
+      name: 'Grand circuit',
+      note: 'Un grand ovale de douze portes tracé hors de l’arène classique : trois îles au centre, de longues courbes et 25 points par porte.',
+      bound: 48,
+      obstacles: [
+        { shape: 'circle', x: 0, z: 0, r: 9, kind: 'island', color: ACCENT_PINK },
+        { shape: 'circle', x: -17.5, z: 0, r: 6.5, kind: 'island', color: ACCENT_CYAN },
+        { shape: 'circle', x: 17.5, z: 0, r: 6.5, kind: 'island', color: ACCENT_AMBER }
+      ],
+      race: { gates: 12, rx: 38, rz: 30, halfSpan: 8, points: 25, lapBonus: 80 }
+    },
+    giantloop: {
+      name: 'Anneau géant',
+      note: 'Un anneau de 36 m de rayon autour d’une immense île : quatorze portes, entièrement au-delà de l’arène classique. 25 points par porte.',
+      bound: 48,
+      obstacles: [{ shape: 'circle', x: 0, z: 0, r: 25, kind: 'island', color: ACCENT_VIOLET }],
+      race: { gates: 14, radius: 36, halfSpan: 9, points: 25, lapBonus: 80 }
     }
   };
 
-  // Portes d'un circuit : segments radiaux que les voitures coupent dans le sens imposé (angle croissant).
+  // Portes d'un circuit : segments que les voitures coupent dans le sens imposé (angle croissant).
+  // Le tracé est un cercle (rayon « radius ») ou un ovale (demi-axes « rx » et « rz »).
   function buildGates(arena) {
     const gates = [];
     const race = arena && arena.race;
     if (!race) return gates;
+    const rx = race.rx || race.radius;
+    const rz = race.rz || race.radius;
+    const half = race.halfSpan;
+    const inset = 0.55;
     for (let i = 0; i < race.gates; i++) {
       const a = i * TAU / race.gates;
       const sx = Math.sin(a), cz = Math.cos(a);
+      const tx = rx * cz, tz = -rz * sx;
+      const tl = Math.hypot(tx, tz) || 1;
       gates.push({
         index: i,
         angle: a,
-        x: sx * race.radius,
-        z: cz * race.radius,
-        ax: sx * (race.radius - race.halfSpan),
-        az: cz * (race.radius - race.halfSpan),
-        bx: sx * (race.radius + race.halfSpan),
-        bz: cz * (race.radius + race.halfSpan),
-        tx: cz,
-        tz: -sx,
-        reach: race.halfSpan + 1.5,
+        x: sx * rx,
+        z: cz * rz,
+        ax: sx * (rx - half),
+        az: cz * (rz - half),
+        bx: sx * (rx + half),
+        bz: cz * (rz + half),
+        tx: tx / tl,
+        tz: tz / tl,
+        reach: half + 1.5,
+        barLen: half * 2 - inset * 2,
+        p0x: sx * (rx - half + inset),
+        p0z: cz * (rz - half + inset),
+        p1x: sx * (rx + half - inset),
+        p1z: cz * (rz + half - inset),
         isFinish: i === 0
       });
     }
@@ -294,6 +333,8 @@
       this.obstacles = this.arena.obstacles;
       this.race = this.arena.race || null;
       this.gates = buildGates(this.arena);
+      this.bound = this.arena.bound || WALL_LIMIT;
+      this.startRadius = this.arena.startRadius || START_RADIUS;
       this.lastRaceLap = '';
       this.lastRaceGate = '';
 
@@ -505,6 +546,8 @@
       this.obstacles = this.arena.obstacles;
       this.race = this.arena.race || null;
       this.gates = buildGates(this.arena);
+      this.bound = this.arena.bound || WALL_LIMIT;
+      this.startRadius = this.arena.startRadius || START_RADIUS;
       this.saveQualityMode();
       this.syncArenaUI();
       this.audio.resume();
@@ -805,14 +848,17 @@
           // Circuit : grille de départ en deux colonnes, juste derrière la ligne de départ (porte 0).
           const row = Math.floor(i / 2), col = i % 2;
           const a = -(0.17 + row * 0.19 + col * 0.04);
-          const r = this.race.radius + (col === 0 ? -1.7 : 1.7);
-          car.x = Math.sin(a) * r;
-          car.z = Math.cos(a) * r;
-          car.angle = a + Math.PI / 2;
+          const lane = col === 0 ? -1.7 : 1.7;
+          const rx = this.race.rx || this.race.radius;
+          const rz = this.race.rz || this.race.radius;
+          const sx = Math.sin(a), cz = Math.cos(a);
+          car.x = (rx + lane) * sx;
+          car.z = (rz + lane) * cz;
+          car.angle = Math.atan2(rx * Math.cos(a), -rz * Math.sin(a));
         } else {
           const a = -Math.PI / 2 + i * TAU / this.cars.length;
-          car.x = Math.sin(a) * START_RADIUS;
-          car.z = Math.cos(a) * START_RADIUS;
+          car.x = Math.sin(a) * this.startRadius;
+          car.z = Math.cos(a) * this.startRadius;
           car.angle = Math.atan2(-car.x, -car.z);
         }
         car.px = car.x;
@@ -1125,6 +1171,9 @@
         player: this.player,
         particles: this.particles,
         arena: this.arenaId,
+        bound: this.bound,
+        race: this.race,
+        floorMode: this.arenaId === 'classic' ? 1 : (this.race ? 3 : 2),
         obstacles: this.obstacles,
         gates: this.gates,
         nextGate: this.player.gateNext
@@ -1327,7 +1376,7 @@
 
       // Éviter de rester coincé contre la paroi.
       const r = Math.hypot(car.x, car.z) || 0.001;
-      const wallZone = WALL_LIMIT - 3.6;
+      const wallZone = this.bound - 3.6;
       if (r > wallZone) {
         const proximity = M.clamp((r - wallZone) / 3.6, 0, 1);
         const outward = (dx * car.x + dz * car.z) / (dist * r);
@@ -1399,7 +1448,7 @@
 
       let boost = !resting && car.aiBoostTimer > 0 && car.boost > 0.015;
       if (!boost && !resting && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 &&
-          absDiff < 0.3 && dist > 4.5 && dist < 17 && car.boost > 0.6 && r < WALL_LIMIT - 1.5) {
+          absDiff < 0.3 && dist > 4.5 && dist < 17 && car.boost > 0.6 && r < this.bound - 1.5) {
         car.aiBoostTimer = 0.45 + Math.random() * 0.35 * car.aggression;
         car.aiBoostCooldown = Math.max(1.9, 2.7 + Math.random() * 2.3 - (car.aggression - 1) * 1.5);
         boost = true;
@@ -1418,15 +1467,19 @@
         this.chooseTarget(car);
       }
 
-      // Point visé un peu devant sur l'anneau, toujours dans le sens imposé.
+      // Point visé un peu devant sur le tracé, toujours dans le sens imposé.
+      const race = this.race;
+      const rx = race.rx || race.radius;
+      const rz = race.rz || race.radius;
       const gate = this.gates[car.gateNext];
-      const ang = Math.atan2(car.x, car.z);
+      const ang = Math.atan2(car.x / rx, car.z / rz);
       let delta = gate.angle - ang;
       delta = ((delta % TAU) + TAU) % TAU;
       const ahead = M.clamp(delta + 0.12, 0.34, 0.66);
       const ta = ang + ahead;
-      const lane = M.clamp(this.race.radius + car.laneOffset, this.race.radius - 4.0, this.race.radius + 4.0);
-      let tx = Math.sin(ta) * lane, tz = Math.cos(ta) * lane;
+      const laneMax = Math.max(2.4, race.halfSpan - 3.6);
+      const lane = M.clamp(car.laneOffset, -laneMax, laneMax);
+      let tx = (rx + lane) * Math.sin(ta), tz = (rz + lane) * Math.cos(ta);
 
       // Petit bonus d'agressivité : viser un rival juste devant, sans quitter la piste.
       const rival = this.cars[car.target];
@@ -1528,9 +1581,14 @@
 
     updateWrongWay(dt) {
       const p = this.player;
-      const ang = Math.atan2(p.x, p.z);
+      const rx = this.race.rx || this.race.radius;
+      const rz = this.race.rz || this.race.radius;
+      const ang = Math.atan2(p.x / rx, p.z / rz);
       const speed = Math.hypot(p.vx, p.vz);
-      const along = p.vx * Math.cos(ang) - p.vz * Math.sin(ang);
+      let tx = rx * Math.cos(ang), tz = -rz * Math.sin(ang);
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl; tz /= tl;
+      const along = p.vx * tx + p.vz * tz;
       if (speed > 3.5 && along < -0.4 * speed) p.wrongT += dt;
       else p.wrongT = Math.max(0, p.wrongT - dt * 2.5);
       if (p.wrongT > 0.9 && !p.wrongWarned) {
@@ -1679,11 +1737,12 @@
     }
 
     clampWall(car, now) {
+      const limit = this.bound;
       const r = Math.hypot(car.x, car.z);
-      if (r <= WALL_LIMIT) return;
+      if (r <= limit) return;
       const nx = car.x / r, nz = car.z / r;
-      car.x = nx * WALL_LIMIT;
-      car.z = nz * WALL_LIMIT;
+      car.x = nx * limit;
+      car.z = nz * limit;
 
       const vn = car.vx * nx + car.vz * nz;
       if (vn <= 0) return;
@@ -1695,7 +1754,7 @@
       if (vn > 4 && now - car.lastWallHit > 0.25) {
         car.lastWallHit = now;
         const power = Math.min(1, vn / 16);
-        this.spawnSparks(nx * (WALL_LIMIT - 0.15), 0.82, nz * (WALL_LIMIT - 0.15), Math.min(18, Math.round(3 + vn * 1.1)), power, [0.3, 0.8, 1.0], nx, nz);
+        this.spawnSparks(nx * (limit - 0.15), 0.82, nz * (limit - 0.15), Math.min(18, Math.round(3 + vn * 1.1)), power, [0.3, 0.8, 1.0], nx, nz);
         if (car.isPlayer) {
           this.addShake(Math.min(0.5, 0.07 + vn * 0.025));
           this.audio.crash(Math.min(0.6, 0.12 + vn * 0.03));
@@ -1778,7 +1837,7 @@
     }
 
     isFreeSpot(x, z, margin) {
-      if (Math.hypot(x, z) > WALL_LIMIT - margin) return false;
+      if (Math.hypot(x, z) > this.bound - margin) return false;
       const obstacles = this.obstacles;
       for (let i = 0; i < obstacles.length; i++) {
         const ob = obstacles[i];
@@ -1796,7 +1855,9 @@
     pickWander(car) {
       for (let i = 0; i < 10; i++) {
         const a = Math.random() * TAU;
-        const r = 5 + Math.random() * 11;
+        const rmin = 5;
+        const rmax = Math.max(rmin + 1, this.bound * 0.72);
+        const r = rmin + Math.random() * (rmax - rmin);
         const x = Math.sin(a) * r, z = Math.cos(a) * r;
         if (this.isFreeSpot(x, z, 3.0)) {
           car.aiWanderX = x;
@@ -1806,8 +1867,8 @@
       }
       // Repli : le point de départ de la voiture est toujours libre.
       const sa = -Math.PI / 2 + car.id * TAU / this.cars.length;
-      car.aiWanderX = Math.sin(sa) * START_RADIUS;
-      car.aiWanderZ = Math.cos(sa) * START_RADIUS;
+      car.aiWanderX = Math.sin(sa) * this.startRadius;
+      car.aiWanderZ = Math.cos(sa) * this.startRadius;
     }
 
     /* ---------------- Particules ---------------- */
@@ -1896,7 +1957,7 @@
       ];
       for (let i = 0; i < count; i++) {
         const a = Math.random() * TAU;
-        const r = Math.sqrt(Math.random()) * 17;
+        const r = Math.sqrt(Math.random()) * Math.min(17, this.bound * 0.6);
         const col = palette[(Math.random() * palette.length) | 0];
         this.addParticle(
           Math.sin(a) * r, 8 + Math.random() * 7, Math.cos(a) * r,
@@ -1940,10 +2001,11 @@
 
     updateCamera(dt) {
       if (this.state === 'menu') {
+        const k = this.bound / WALL_LIMIT;
         const a = this.time * 0.115 + 0.6;
-        this.camera.eye[0] = Math.sin(a) * 29.6;
-        this.camera.eye[1] = 15.4;
-        this.camera.eye[2] = Math.cos(a) * 29.6;
+        this.camera.eye[0] = Math.sin(a) * 29.6 * k;
+        this.camera.eye[1] = 15.4 * k;
+        this.camera.eye[2] = Math.cos(a) * 29.6 * k;
         this.camera.target[0] = 0;
         this.camera.target[1] = 1.0;
         this.camera.target[2] = 0;
@@ -1952,10 +2014,11 @@
       }
 
       if (this.state === 'ended') {
+        const k = this.bound / WALL_LIMIT;
         const a = this.time * 0.17 + 1.1;
-        this.camera.eye[0] = Math.sin(a) * 28.4;
-        this.camera.eye[1] = 12.6;
-        this.camera.eye[2] = Math.cos(a) * 28.4;
+        this.camera.eye[0] = Math.sin(a) * 28.4 * k;
+        this.camera.eye[1] = 12.6 * k;
+        this.camera.eye[2] = Math.cos(a) * 28.4 * k;
         this.camera.target[0] = 0;
         this.camera.target[1] = 1.2;
         this.camera.target[2] = 0;
@@ -1975,7 +2038,7 @@
       let ex = p.x - fx * chaseDist;
       let ez = p.z - fz * chaseDist;
       const er = Math.hypot(ex, ez);
-      const maxR = 28.3;
+      const maxR = this.bound + 5.7;
       if (er > maxR) {
         ex *= maxR / er;
         ez *= maxR / er;

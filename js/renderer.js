@@ -37,6 +37,10 @@
     'uniform float uSpecular;',
     'uniform float uAlpha;',
     'uniform float uFloorMode;',
+    'uniform float uFloorR;',
+    'uniform float uTrackRx;',
+    'uniform float uTrackRz;',
+    'uniform float uTrackDash;',
     'void main() {',
     '  vec3 base = uTint;',
     '  if (uFloorMode > 0.5) {',
@@ -44,24 +48,28 @@
     '    vec2 cell = floor(p * 0.44);',
     '    float checker = mod(cell.x + cell.y + 40.0, 2.0);',
     '    float r = length(p);',
+    '    float R = max(uFloorR, 1.0);',
     '    if (uFloorMode < 1.5) {',
     '      base = mix(vec3(0.05, 0.06, 0.12), vec3(0.105, 0.11, 0.195), checker);',
     '      float lane = 0.0;',
-    '      lane += 1.0 - smoothstep(0.055, 0.19, abs(r - 7.5));',
-    '      lane += 1.0 - smoothstep(0.055, 0.19, abs(r - 15.0));',
+    '      lane += 1.0 - smoothstep(0.055, 0.19, abs(r - 0.3125 * R));',
+    '      lane += 1.0 - smoothstep(0.055, 0.19, abs(r - 0.625 * R));',
     '      base += vec3(0.04, 0.13, 0.17) * lane * 0.6;',
-    '      float ring = 1.0 - smoothstep(0.05, 0.22, abs(r -3.3));',
+    '      float ring = 1.0 - smoothstep(0.05, 0.22, abs(r - 0.1375 * R));',
     '      base += vec3(0.20, 0.085, 0.02) * ring * 0.75;',
-    '      base += vec3(0.05, 0.03, 0.09) * smoothstep(19.0, 23.5, r) * 0.8;',
+    '      base += vec3(0.05, 0.03, 0.09) * smoothstep(0.79 * R, 0.98 * R, r) * 0.8;',
     '    } else if (uFloorMode < 2.5) {',
     '      base = mix(vec3(0.035, 0.04, 0.085), vec3(0.075, 0.08, 0.15), checker);',
-    '      base += vec3(0.05, 0.03, 0.09) * smoothstep(18.5, 23.5, r) * 0.85;',
+    '      base += vec3(0.05, 0.03, 0.09) * smoothstep(0.79 * R, 0.98 * R, r) * 0.85;',
     '    } else {',
     '      base = mix(vec3(0.03, 0.04, 0.08), vec3(0.065, 0.075, 0.14), checker);',
-    '      float band = 1.0 - smoothstep(0.0, 0.85, abs(r - 15.2));',
-    '      float dash = step(0.5, fract(atan(p.x, p.y + 0.0001) * 3.8197186));',
+    '      float avgR = 0.5 * (uTrackRx + uTrackRz);',
+    '      vec2 tp = vec2(p.x / max(uTrackRx, 1.0), p.y / max(uTrackRz, 1.0));',
+    '      float q = length(tp);',
+    '      float band = 1.0 - smoothstep(0.0, 0.85, abs(q - 1.0) * avgR);',
+    '      float dash = step(0.5, fract(atan(tp.x, tp.y + 0.0001) * uTrackDash));',
     '      base += vec3(0.025, 0.10, 0.10) * band * (0.35 + 0.65 * dash);',
-    '      base += vec3(0.05, 0.03, 0.09) * smoothstep(18.5, 23.5, r) * 0.85;',
+    '      base += vec3(0.05, 0.03, 0.09) * smoothstep(0.79 * R, 0.98 * R, r) * 0.85;',
     '    }',
     '  }',
     '  vec3 N = normalize(vNormal);',
@@ -352,7 +360,8 @@
         ['aNormal', 1]
       ], [
         'uMVP', 'uModel', 'uNormalMat', 'uCamPos', 'uTint', 'uFogColor',
-        'uFogDensity', 'uEmissive', 'uSpecular', 'uAlpha', 'uFloorMode'
+        'uFogDensity', 'uEmissive', 'uSpecular', 'uAlpha', 'uFloorMode',
+        'uFloorR', 'uTrackRx', 'uTrackRz', 'uTrackDash'
       ]);
       this.fx = this._makeProgram(VERT_FX, FRAG_FX, [
         ['aPosition', 0],
@@ -478,6 +487,10 @@
       gl.uniform1f(loc.uSpecular, o.specular || 0);
       gl.uniform1f(loc.uAlpha, o.alpha === undefined ? 1 : o.alpha);
       gl.uniform1f(loc.uFloorMode, o.floorMode || 0);
+      gl.uniform1f(loc.uFloorR, o.floorR || 24);
+      gl.uniform1f(loc.uTrackRx, o.trackRx || 15.2);
+      gl.uniform1f(loc.uTrackRz, o.trackRz || 15.2);
+      gl.uniform1f(loc.uTrackDash, o.trackDash || 3.8197186);
       this._bindMesh(mesh);
       gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
     }
@@ -502,18 +515,33 @@
       const sphere = meshes.sphere;
       const ring = meshes.ring;
       const classic = !scene.arena || scene.arena === 'classic';
+      const bound = scene.bound || 22.6;
+      const ar = bound + 1.4;               // rayon de la paroi intérieure
+      const race = scene.race || null;
+      const rx = race ? (race.rx || race.radius) : 15.2;
+      const rz = race ? (race.rz || race.radius) : 15.2;
+      const half = race ? race.halfSpan : 7.6;
+      const floorMode = classic ? 1 : (race ? 3 : 2);
 
       // Sol extérieur sombre, puis piste quadrillée.
-      this._lit(meshes.disk, M.mul(M.T(0, -0.06, 0), M.S(52, 1, 52)), [0.045, 0.05, 0.1], { emissive: 0.35, specular: 0.02 });
-      this._lit(meshes.disk, M.mul(M.T(0, 0, 0), M.S(24.5, 1, 24.5)), [1, 1, 1], { emissive: 0, specular: 0.12, floorMode: classic ? 1 : (scene.arena === 'circuit' ? 3 : 2) });
+      this._lit(meshes.disk, M.mul(M.T(0, -0.06, 0), M.S(ar + 30, 1, ar + 30)), [0.045, 0.05, 0.1], { emissive: 0.35, specular: 0.02 });
+      this._lit(meshes.disk, M.mul(M.T(0, 0, 0), M.S(ar + 0.5, 1, ar + 0.5)), [1, 1, 1], {
+        emissive: 0, specular: 0.12, floorMode: floorMode,
+        floorR: ar, trackRx: rx, trackRz: rz, trackDash: race ? race.gates * 3 / TAU : 3.8197186
+      });
 
       // Cercles lumineux au sol.
-      this._lit(ring, M.mul(M.T(0, 0.05, 0), M.S(23.45, 4.0, 23.45)), [0.36, 0.22, 0.78], { emissive: 0.8 });
+      this._lit(ring, M.mul(M.T(0, 0.05, 0), M.S(ar - 0.55, 4.0, ar - 0.55)), [0.36, 0.22, 0.78], { emissive: 0.8 });
       if (classic) {
         this._lit(ring, M.mul(M.T(0, 0.052, 0), M.S(15.0, 4.4, 15.0)), [0.95, 0.2, 0.52], { emissive: 0.72 });
         this._lit(ring, M.mul(M.T(0, 0.054, 0), M.S(7.5, 4.4, 7.5)), [0.08, 0.72, 0.9], { emissive: 0.8 });
         this._lit(ring, M.mul(M.T(0, 0.055, 0), M.S(3.25, 4.6, 3.25)), [1.0, 0.72, 0.2], { emissive: 0.92 });
         this._lit(cyl, M.mul(M.T(0, 0.035, 0), M.S(0.9, 0.06, 0.9)), [1.0, 0.74, 0.24], { emissive: 0.85, specular: 0.2 });
+      }
+      if (race) {
+        // Liserés des deux bords de la piste (cercle ou ovale).
+        this._lit(ring, M.mul(M.T(0, 0.048, 0), M.S(rx - half + 0.25, 4.2, rz - half + 0.25)), [0.12, 0.5, 0.62], { emissive: 0.7 });
+        this._lit(ring, M.mul(M.T(0, 0.048, 0), M.S(rx + half - 0.25, 4.2, rz + half - 0.25)), [0.12, 0.5, 0.62], { emissive: 0.7 });
       }
 
       // Obstacles du terrain choisi, puis portes du circuit.
@@ -521,32 +549,34 @@
       this._drawGates(scene);
 
       // Paroi intérieure de l'arène.
-      this._lit(meshes.wall, M.mul(M.T(0, 0.75, 0), M.S(24, 1.5, 24)), [0.075, 0.065, 0.17], { emissive: 0.22, specular: 0.18 });
+      this._lit(meshes.wall, M.mul(M.T(0, 0.75, 0), M.S(ar, 1.5, ar)), [0.075, 0.065, 0.17], { emissive: 0.22, specular: 0.18 });
 
       // Panneaux décoratifs sur la paroi.
       if (this.quality.decor) {
         const panelCount = 20;
+        const panelW = 5.7 * ar / 24;
         for (let i = 0; i < panelCount; i++) {
           const a = (i + 0.5) / panelCount * TAU;
           const bright = i % 5 === 0;
           const tint = bright
             ? ACCENTS[(i / 5) % ACCENTS.length]
             : (i % 2 ? [0.13, 0.085, 0.25] : [0.09, 0.07, 0.2]);
-          const local = M.mul(M.T(Math.sin(a) * 23.86, 0.82, Math.cos(a) * 23.86), M.mul(M.RY(a), M.S(5.7, 0.76, 0.16)));
+          const local = M.mul(M.T(Math.sin(a) * (ar - 0.14), 0.82, Math.cos(a) * (ar - 0.14)), M.mul(M.RY(a), M.S(panelW, 0.76, 0.16)));
           this._lit(box, local, tint, { emissive: bright ? 0.55 : 0.12, specular: bright ? 0.35 : 0.15 });
         }
       }
 
       // Bourrelet néon et liseré du bas.
-      this._lit(ring, M.mul(M.T(0, 1.56, 0), M.S(24, 20, 24)), [1.0, 0.22, 0.55], { emissive: 0.65, specular: 0.3 });
-      this._lit(ring, M.mul(M.T(0, 0.34, 0), M.S(23.93, 4.2, 23.93)), [0.15, 0.82, 1.0], { emissive: 1.0 });
+      this._lit(ring, M.mul(M.T(0, 1.56, 0), M.S(ar, 20, ar)), [1.0, 0.22, 0.55], { emissive: 0.65, specular: 0.3 });
+      this._lit(ring, M.mul(M.T(0, 0.34, 0), M.S(ar - 0.07, 4.2, ar - 0.07)), [0.15, 0.82, 1.0], { emissive: 1.0 });
 
       // Lampes autour de l'arène.
       const lampCount = this.quality.decor ? 12 : 6;
+      const lampR = ar + 5.2;
       for (let i = 0; i < lampCount; i++) {
         const a = (i + 0.5) / lampCount * TAU;
-        const x = Math.sin(a) * 29.2;
-        const z = Math.cos(a) * 29.2;
+        const x = Math.sin(a) * lampR;
+        const z = Math.cos(a) * lampR;
         const col = LAMP_COLORS[i % LAMP_COLORS.length];
         this._lit(cyl, M.mul(M.T(x, 0.3, z), M.S(0.42, 0.6, 0.42)), [0.12, 0.13, 0.24], { emissive: 0.1, specular: 0.3 });
         this._lit(cyl, M.mul(M.T(x, 3.05, z), M.S(0.15, 5.5, 0.15)), [0.2, 0.21, 0.33], { emissive: 0.08, specular: 0.65 });
@@ -579,8 +609,10 @@
         if (island) {
           const h = ob.h || 1.15;
           // Île : socle sombre, rebord néon, plot central et balise lumineuse.
+          // Le rebord garde la même épaisseur quand l'île grandit.
+          const rimY = M.clamp(4 * 8 / r, 0.3, 4);
           this._lit(cyl, M.mul(M.T(ob.x, h * 0.5, ob.z), M.S(r, h, r)), [0.075, 0.075, 0.17], { emissive: 0.18, specular: 0.3 });
-          this._lit(torus, M.mul(M.T(ob.x, h, ob.z), M.S(r, 4.0, r)), col, { emissive: 0.85, specular: 0.3 });
+          this._lit(torus, M.mul(M.T(ob.x, h, ob.z), M.S(r, rimY, r)), col, { emissive: 0.85, specular: 0.3 });
           this._lit(ring, M.mul(M.T(ob.x, 0.07, ob.z), M.S(r + 0.55, 4.2, r + 0.55)), col, { emissive: 0.9 });
           this._lit(cyl, M.mul(M.T(ob.x, h + 0.45, ob.z), M.S(r * 0.42, 0.9, r * 0.42)), [0.1, 0.1, 0.22], { emissive: 0.15, specular: 0.45 });
           this._lit(sphere, M.mul(M.T(ob.x, h + 1.05, ob.z), M.S(0.46, 0.46, 0.46)), col, { emissive: 1.0 });
@@ -605,27 +637,32 @@
       const ring = meshes.ring;
       const nextIndex = scene.nextGate === undefined ? 0 : scene.nextGate;
       const pulse = 0.72 + 0.28 * Math.sin(scene.time * 5.2);
-      // Plots posés sur les bords de la piste : île au centre (rayon 7.3) et paroi à 24.
-      const innerR = 8.15;
-      const outerR = 22.25;
-      const span = outerR - innerR;
 
       for (let i = 0; i < gates.length; i++) {
         const g = gates[i];
         const isNext = g.index === nextIndex;
         const base = g.isFinish ? [1.0, 0.3, 0.62] : [0.5, 0.46, 1.0];
         const col = isNext ? [0.28, 1.0, 0.7] : base;
+        // Longueur de la barre et positions des plots : bords de la piste (cercle ou ovale).
+        const innerR = g.p0x !== undefined ? 0 : 8.15;
+        const barSpan = g.barLen || 14.1;
 
         // Barre lumineuse au sol, en travers de la piste.
-        const bar = M.mul(M.T(g.x, 0.05, g.z), M.mul(M.RY(g.angle), M.S(isNext ? 0.9 : 0.5, 0.08, span)));
+        const bar = M.mul(M.T(g.x, 0.05, g.z), M.mul(M.RY(g.angle), M.S(isNext ? 0.9 : 0.5, 0.08, barSpan)));
         this._lit(box, bar, col, { emissive: isNext ? 1.0 : 0.55, specular: 0.2 });
 
         // Deux plots à lumière : bord intérieur et bord extérieur.
         const h = isNext ? 2.6 : 1.9;
         for (let k = 0; k < 2; k++) {
-          const rr = k === 0 ? innerR : outerR;
-          const px = Math.sin(g.angle) * rr;
-          const pz = Math.cos(g.angle) * rr;
+          let px, pz;
+          if (g.p0x !== undefined) {
+            px = k === 0 ? g.p0x : g.p1x;
+            pz = k === 0 ? g.p0z : g.p1z;
+          } else {
+            const rr = k === 0 ? innerR : 22.25;
+            px = Math.sin(g.angle) * rr;
+            pz = Math.cos(g.angle) * rr;
+          }
           this._lit(cyl, M.mul(M.T(px, h * 0.5, pz), M.S(0.24, h, 0.24)), [0.1, 0.11, 0.22], { emissive: 0.12, specular: 0.45 });
           this._lit(ring, M.mul(M.T(px, h * 0.72, pz), M.S(0.36, 3.4, 0.36)), col, { emissive: 0.85 });
           this._lit(sphere, M.mul(M.T(px, h + 0.18, pz), M.S(0.24, 0.24, 0.24)), col, { emissive: 1.0 });
@@ -753,12 +790,13 @@
       // Faisceaux des lampes.
       const q = this.quality;
       const lampCount = 12;
+      const lampR = (scene.bound || 22.6) + 6.6;
       const beamStep = q.decor ? (q.beams >= 6 ? 2 : q.beams >= 3 ? 4 : 0) : 0;
       for (let i = 0; i < lampCount && beamStep > 0; i += beamStep) {
         const a = (i + 0.5) / lampCount * TAU;
         const col = LAMP_COLORS[i % LAMP_COLORS.length];
         const tilt = 0.32 + 0.05 * Math.sin(scene.time * 0.45 + i);
-        const base = M.mul(M.T(Math.sin(a) * 29.2, 6.05, Math.cos(a) * 29.2), M.mul(M.RY(a), M.RX(tilt)));
+        const base = M.mul(M.T(Math.sin(a) * lampR, 6.05, Math.cos(a) * lampR), M.mul(M.RY(a), M.RX(tilt)));
         const model = M.mul(base, M.mul(M.T(0, 6.3, 0), M.S(1.9, 12.6, 1.9)));
         this._lit(this.meshes.beam, model, col, { emissive: 1, alpha: 0.042 });
       }
@@ -837,7 +875,8 @@
       gl.uniformMatrix4fv(loc.uMVP, false, this.viewProj);
       gl.uniform3f(loc.uCamPos, this.camPos[0], this.camPos[1], this.camPos[2]);
       gl.uniform3f(loc.uFogColor, 0.045, 0.035, 0.11);
-      gl.uniform1f(loc.uFogDensity, 0.00024);
+      const fogK = 22.6 / (scene.bound || 22.6);
+      gl.uniform1f(loc.uFogDensity, 0.00024 * Math.min(1, fogK * fogK));
 
       this._drawArena(scene);
 

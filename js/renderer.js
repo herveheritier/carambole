@@ -61,7 +61,7 @@
     '    } else if (uFloorMode < 2.5) {',
     '      base = mix(vec3(0.035, 0.04, 0.085), vec3(0.075, 0.08, 0.15), checker);',
     '      base += vec3(0.05, 0.03, 0.09) * smoothstep(0.79 * R, 0.98 * R, r) * 0.85;',
-    '    } else {',
+    '    } else if (uFloorMode < 3.5) {',
     '      base = mix(vec3(0.03, 0.04, 0.08), vec3(0.065, 0.075, 0.14), checker);',
     '      float avgR = 0.5 * (uTrackRx + uTrackRz);',
     '      vec2 tp = vec2(p.x / max(uTrackRx, 1.0), p.y / max(uTrackRz, 1.0));',
@@ -69,6 +69,9 @@
     '      float band = 1.0 - smoothstep(0.0, 0.85, abs(q - 1.0) * avgR);',
     '      float dash = step(0.5, fract(atan(tp.x, tp.y + 0.0001) * uTrackDash));',
     '      base += vec3(0.025, 0.10, 0.10) * band * (0.35 + 0.65 * dash);',
+    '      base += vec3(0.05, 0.03, 0.09) * smoothstep(0.79 * R, 0.98 * R, r) * 0.85;',
+    '    } else {',
+    '      base = mix(vec3(0.03, 0.04, 0.08), vec3(0.065, 0.075, 0.14), checker);',
     '      base += vec3(0.05, 0.03, 0.09) * smoothstep(0.79 * R, 0.98 * R, r) * 0.85;',
     '    }',
     '  }',
@@ -387,6 +390,7 @@
       this.fxCapacity = 4500;
       this.fxData = new Float32Array(this.fxCapacity * 8);
       this.fxBuffer = gl.createBuffer();
+      this.trackCache = null;
 
       gl.disable(gl.CULL_FACE);
       gl.disable(gl.DEPTH_TEST);
@@ -521,7 +525,8 @@
       const rx = race ? (race.rx || race.radius) : 15.2;
       const rz = race ? (race.rz || race.radius) : 15.2;
       const half = race ? race.halfSpan : 7.6;
-      const floorMode = classic ? 1 : (race ? 3 : 2);
+      const pathTrack = !!(race && race.path);
+      const floorMode = classic ? 1 : (race ? (pathTrack ? 4 : 3) : 2);
 
       // Sol extérieur sombre, puis piste quadrillée.
       this._lit(meshes.disk, M.mul(M.T(0, -0.06, 0), M.S(ar + 30, 1, ar + 30)), [0.045, 0.05, 0.1], { emissive: 0.35, specular: 0.02 });
@@ -538,7 +543,10 @@
         this._lit(ring, M.mul(M.T(0, 0.055, 0), M.S(3.25, 4.6, 3.25)), [1.0, 0.72, 0.2], { emissive: 0.92 });
         this._lit(cyl, M.mul(M.T(0, 0.035, 0), M.S(0.9, 0.06, 0.9)), [1.0, 0.74, 0.24], { emissive: 0.85, specular: 0.2 });
       }
-      if (race) {
+      if (pathTrack && scene.track) {
+        // Tracé libre de karting : revêtement, vibreurs et ligne de départ suivent la spline.
+        this._drawTrack(scene.track);
+      } else if (race) {
         // Liserés des deux bords de la piste (cercle ou ovale).
         this._lit(ring, M.mul(M.T(0, 0.048, 0), M.S(rx - half + 0.25, 4.2, rz - half + 0.25)), [0.12, 0.5, 0.62], { emissive: 0.7 });
         this._lit(ring, M.mul(M.T(0, 0.048, 0), M.S(rx + half - 0.25, 4.2, rz + half - 0.25)), [0.12, 0.5, 0.62], { emissive: 0.7 });
@@ -582,6 +590,77 @@
         this._lit(cyl, M.mul(M.T(x, 3.05, z), M.S(0.15, 5.5, 0.15)), [0.2, 0.21, 0.33], { emissive: 0.08, specular: 0.65 });
         this._lit(sphere, M.mul(M.T(x, 6.05, z), M.S(0.42, 0.42, 0.42)), col, { emissive: 1.0 });
       }
+    }
+
+    // Maillages du tracé libre : construits une fois par tracé, puis réutilisés.
+    _trackMeshes(track) {
+      const key = track.count + ':' + track.length.toFixed(2) + ':' + track.halfSpan;
+      if (this.trackCache && this.trackCache.key === key) return this.trackCache;
+      const half = track.halfSpan;
+      const n = track.count;
+      const pts = track.pts;
+
+      function frameAt(s) {
+        let u = s / track.step;
+        u = ((u % n) + n) % n;
+        const i = Math.floor(u), f = u - i;
+        const a = pts[i], b = pts[(i + 1) % n];
+        let tx = a.tx + (b.tx - a.tx) * f, tz = a.tz + (b.tz - a.tz) * f;
+        const l = Math.hypot(tx, tz) || 1;
+        tx /= l; tz /= l;
+        return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, nx: -tz, nz: tx };
+      }
+      function push(builder, f0, f1, la, lb, y) {
+        const a0 = [f0.x + f0.nx * la, y, f0.z + f0.nz * la, 0, 1, 0];
+        const b0 = [f0.x + f0.nx * lb, y, f0.z + f0.nz * lb, 0, 1, 0];
+        const a1 = [f1.x + f1.nx * la, y, f1.z + f1.nz * la, 0, 1, 0];
+        const b1 = [f1.x + f1.nx * lb, y, f1.z + f1.nz * lb, 0, 1, 0];
+        builder.quad(a0, b0, b1, a1);
+      }
+
+      const surface = new MeshBuilder();
+      const kerbA = new MeshBuilder();
+      const kerbB = new MeshBuilder();
+      const dash = new MeshBuilder();
+      const start = new MeshBuilder();
+      for (let i = 0; i < n; i++) {
+        const f0 = pts[i], f1 = pts[(i + 1) % n];
+        push(surface, f0, f1, -(half + 0.75), half + 0.75, 0.02);
+        const kb = (i >> 1) % 2 === 0 ? kerbA : kerbB;
+        push(kb, f0, f1, half - 0.35, half + 0.75, 0.05);
+        push(kb, f0, f1, -(half + 0.75), -(half - 0.35), 0.05);
+        if (i % 5 === 0) push(dash, f0, f1, -0.085, 0.085, 0.045);
+      }
+      // Ligne de départ en damier, sur deux rangs et douze colonnes.
+      const cols = 12;
+      const cw = half * 2 / cols;
+      for (let r = 0; r < 2; r++) {
+        const f0 = frameAt(r * 0.8), f1 = frameAt((r + 1) * 0.8);
+        for (let c = 0; c < cols; c++) {
+          if ((r + c) % 2 !== 0) continue;
+          push(start, f0, f1, -half + c * cw, -half + (c + 1) * cw, 0.062);
+        }
+      }
+
+      this.trackCache = {
+        key: key,
+        surface: this._makeMesh(surface.data),
+        kerbA: this._makeMesh(kerbA.data),
+        kerbB: this._makeMesh(kerbB.data),
+        dash: this._makeMesh(dash.data),
+        start: this._makeMesh(start.data)
+      };
+      return this.trackCache;
+    }
+
+    _drawTrack(track) {
+      const m = this._trackMeshes(track);
+      const id = M.T(0, 0, 0);
+      this._lit(m.surface, id, [0.085, 0.09, 0.17], { emissive: 0.22, specular: 0.2 });
+      this._lit(m.kerbA, id, [1.0, 0.3, 0.62], { emissive: 0.7, specular: 0.2 });
+      this._lit(m.kerbB, id, [0.25, 0.9, 1.0], { emissive: 0.7, specular: 0.2 });
+      this._lit(m.dash, id, [0.8, 0.86, 1.0], { emissive: 0.55 });
+      this._lit(m.start, id, [0.95, 0.96, 1.0], { emissive: 0.5 });
     }
 
     _drawObstacles(obstacles) {

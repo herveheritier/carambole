@@ -112,11 +112,116 @@
       bound: 48,
       obstacles: [{ shape: 'circle', x: 0, z: 0, r: 25, kind: 'island', color: ACCENT_VIOLET }],
       race: { gates: 14, radius: 36, halfSpan: 9, points: 25, lapBonus: 80 }
+    },
+    megakart: {
+      name: 'Méga karting',
+      note: 'Une immense arène de 74 m de rayon avec un vrai circuit de karting : longue ligne droite, virage rapide, chicane, épingle et courbes en S. Seize portes, 25 points par porte et 100 points par tour.',
+      bound: 74,
+      obstacles: [
+        { shape: 'circle', x: 4, z: 0.5, r: 8, kind: 'island', color: ACCENT_PINK },
+        { shape: 'circle', x: -12, z: 11, r: 4.6, kind: 'island', color: ACCENT_AMBER },
+        { shape: 'circle', x: 18, z: 13, r: 5.0, kind: 'island', color: ACCENT_CYAN },
+        { shape: 'circle', x: -19, z: -14.5, r: 6.0, kind: 'island', color: ACCENT_VIOLET }
+      ].concat(ringPosts(69, 14, 0, 1.2, [ACCENT_AMBER, ACCENT_CYAN])),
+      race: {
+        gates: 16, halfSpan: 6.5, points: 25, lapBonus: 100,
+        path: [
+          [6.5, 38.5], [24.5, 36], [37.5, 30.5], [45.5, 19], [44.5, 5], [37.5, -4], [30.5, -11], [28, -22.5], [18, -27], [3, -27],
+          [-11, -34], [-27, -38.5], [-41, -33], [-45.5, -19], [-42, -5], [-31.5, 0.5], [-26, 11], [-30.5, 22.5], [-23.5, 33], [-14.5, 38.5]
+        ]
+      }
     }
   };
 
+  // Tracé libre d'un circuit : spline de Catmull-Rom fermée passant par les points de contrôle,
+  // rééchantillonnée à pas constant. Chaque point porte sa tangente et sa normale.
+  function catmullRom(p0, p1, p2, p3, t) {
+    const t2 = t * t, t3 = t2 * t;
+    const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+    const z = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+    return [x, z];
+  }
+
+  function buildPathTrack(race) {
+    const ctrl = race.path;
+    const n = ctrl.length;
+    const sub = 24;
+    const raw = [];
+    for (let i = 0; i < n; i++) {
+      const p0 = ctrl[(i - 1 + n) % n], p1 = ctrl[i], p2 = ctrl[(i + 1) % n], p3 = ctrl[(i + 2) % n];
+      for (let j = 0; j < sub; j++) raw.push(catmullRom(p0, p1, p2, p3, j / sub));
+    }
+    raw.push(raw[0]);
+    const cum = [0];
+    for (let i = 1; i < raw.length; i++) {
+      cum.push(cum[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
+    }
+    const length = cum[cum.length - 1];
+    const count = Math.max(8, Math.round(length / 1.6));
+    const step = length / count;
+    const pts = [];
+    let k = 0;
+    for (let i = 0; i < count; i++) {
+      const s = i * step;
+      while (k < cum.length - 2 && cum[k + 1] < s) k++;
+      const seg = Math.max(1e-9, cum[k + 1] - cum[k]);
+      const t = (s - cum[k]) / seg;
+      const a = raw[k], b = raw[k + 1];
+      pts.push({ x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, tx: 0, tz: 0, nx: 0, nz: 0 });
+    }
+    for (let i = 0; i < count; i++) {
+      const a = pts[(i - 1 + count) % count], b = pts[(i + 1) % count];
+      let tx = b.x - a.x, tz = b.z - a.z;
+      const l = Math.hypot(tx, tz) || 1;
+      tx /= l; tz /= l;
+      pts[i].tx = tx; pts[i].tz = tz;
+      pts[i].nx = -tz; pts[i].nz = tx;
+    }
+    return { halfSpan: race.halfSpan, length: length, step: step, count: count, pts: pts };
+  }
+
+  // Point du tracé le plus proche d'une position : point, distance, abscisse curviligne, tangente et normale.
+  function nearestOnTrack(track, x, z) {
+    const pts = track.pts;
+    const n = track.count;
+    let best = Infinity, bi = 0, bt = 0, bx = 0, bz = 0;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const l2 = dx * dx + dz * dz || 1;
+      let t = ((x - a.x) * dx + (z - a.z) * dz) / l2;
+      t = t < 0 ? 0 : (t > 1 ? 1 : t);
+      const qx = a.x + dx * t, qz = a.z + dz * t;
+      const d2 = (x - qx) * (x - qx) + (z - qz) * (z - qz);
+      if (d2 < best) {
+        best = d2; bi = i; bt = t; bx = qx; bz = qz;
+      }
+    }
+    const a = pts[bi], b = pts[(bi + 1) % n];
+    const tx = a.tx + (b.tx - a.tx) * bt, tz = a.tz + (b.tz - a.tz) * bt;
+    const tl = Math.hypot(tx, tz) || 1;
+    return {
+      x: bx, z: bz, dist: Math.sqrt(best), s: (bi + bt) * track.step,
+      tx: tx / tl, tz: tz / tl, nx: -tz / tl, nz: tx / tl
+    };
+  }
+
+  // Point du tracé à une abscisse curviligne donnée (boucle fermée).
+  function trackPointAt(track, s) {
+    const n = track.count;
+    let u = s / track.step;
+    u = ((u % n) + n) % n;
+    const i = Math.floor(u), f = u - i;
+    const a = track.pts[i], b = track.pts[(i + 1) % n];
+    const tx0 = a.tx + (b.tx - a.tx) * f, tz0 = a.tz + (b.tz - a.tz) * f;
+    const tl = Math.hypot(tx0, tz0) || 1;
+    const tx = tx0 / tl, tz = tz0 / tl;
+    return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, tx: tx, tz: tz, nx: -tz, nz: tx };
+  }
+
   // Portes d'un circuit : segments que les voitures coupent dans le sens imposé (angle croissant).
-  // Le tracé est un cercle (rayon « radius ») ou un ovale (demi-axes « rx » et « rz »).
+  // Le tracé est un cercle (rayon « radius »), un ovale (demi-axes « rx » et « rz »)
+  // ou un tracé libre (« path ») : liste de points de contrôle d'une spline fermée.
   function buildGates(arena) {
     const gates = [];
     const race = arena && arena.race;
@@ -125,6 +230,33 @@
     const rz = race.rz || race.radius;
     const half = race.halfSpan;
     const inset = 0.55;
+    if (race.path) {
+      const track = buildPathTrack(race);
+      for (let i = 0; i < race.gates; i++) {
+        const idx = Math.round(i * track.count / race.gates) % track.count;
+        const p = track.pts[idx];
+        gates.push({
+          index: i,
+          angle: Math.atan2(p.nx, p.nz),
+          x: p.x,
+          z: p.z,
+          ax: p.x - p.nx * (half - inset),
+          az: p.z - p.nz * (half - inset),
+          bx: p.x + p.nx * (half - inset),
+          bz: p.z + p.nz * (half - inset),
+          tx: p.tx,
+          tz: p.tz,
+          reach: half + 1.5,
+          barLen: half * 2 - inset * 2,
+          p0x: p.x - p.nx * (half - inset),
+          p0z: p.z - p.nz * (half - inset),
+          p1x: p.x + p.nx * (half - inset),
+          p1z: p.z + p.nz * (half - inset),
+          isFinish: i === 0
+        });
+      }
+      return gates;
+    }
     for (let i = 0; i < race.gates; i++) {
       const a = i * TAU / race.gates;
       const sx = Math.sin(a), cz = Math.cos(a);
@@ -333,6 +465,7 @@
       this.obstacles = this.arena.obstacles;
       this.race = this.arena.race || null;
       this.gates = buildGates(this.arena);
+      this.track = this.race && this.race.path ? buildPathTrack(this.race) : null;
       this.bound = this.arena.bound || WALL_LIMIT;
       this.startRadius = this.arena.startRadius || START_RADIUS;
       this.lastRaceLap = '';
@@ -546,6 +679,7 @@
       this.obstacles = this.arena.obstacles;
       this.race = this.arena.race || null;
       this.gates = buildGates(this.arena);
+      this.track = this.race && this.race.path ? buildPathTrack(this.race) : null;
       this.bound = this.arena.bound || WALL_LIMIT;
       this.startRadius = this.arena.startRadius || START_RADIUS;
       this.saveQualityMode();
@@ -847,14 +981,22 @@
         if (this.race) {
           // Circuit : grille de départ en deux colonnes, juste derrière la ligne de départ (porte 0).
           const row = Math.floor(i / 2), col = i % 2;
-          const a = -(0.17 + row * 0.19 + col * 0.04);
           const lane = col === 0 ? -1.7 : 1.7;
-          const rx = this.race.rx || this.race.radius;
-          const rz = this.race.rz || this.race.radius;
-          const sx = Math.sin(a), cz = Math.cos(a);
-          car.x = (rx + lane) * sx;
-          car.z = (rz + lane) * cz;
-          car.angle = Math.atan2(rx * Math.cos(a), -rz * Math.sin(a));
+          if (this.track) {
+            // Tracé libre : on recule le long du tracé depuis la ligne de départ.
+            const q = trackPointAt(this.track, this.track.length - (3.4 + row * 3.5));
+            car.x = q.x + q.nx * lane;
+            car.z = q.z + q.nz * lane;
+            car.angle = Math.atan2(q.tx, q.tz);
+          } else {
+            const a = -(0.17 + row * 0.19 + col * 0.04);
+            const rx = this.race.rx || this.race.radius;
+            const rz = this.race.rz || this.race.radius;
+            const sx = Math.sin(a), cz = Math.cos(a);
+            car.x = (rx + lane) * sx;
+            car.z = (rz + lane) * cz;
+            car.angle = Math.atan2(rx * Math.cos(a), -rz * Math.sin(a));
+          }
         } else {
           const a = -Math.PI / 2 + i * TAU / this.cars.length;
           car.x = Math.sin(a) * this.startRadius;
@@ -1173,7 +1315,8 @@
         arena: this.arenaId,
         bound: this.bound,
         race: this.race,
-        floorMode: this.arenaId === 'classic' ? 1 : (this.race ? 3 : 2),
+        track: this.track,
+        floorMode: this.arenaId === 'classic' ? 1 : (this.race ? (this.track ? 4 : 3) : 2),
         obstacles: this.obstacles,
         gates: this.gates,
         nextGate: this.player.gateNext
@@ -1462,6 +1605,10 @@
     /* ---------------- Circuit : portes et sens imposé ---------------- */
 
     updateCircuitAI(car, dt) {
+      if (this.track) {
+        this.updatePathAI(car, dt);
+        return;
+      }
       car.aiThink -= dt;
       if (car.aiThink <= 0 || car.target < 0 || car.target === car.id || !this.cars[car.target]) {
         this.chooseTarget(car);
@@ -1533,6 +1680,79 @@
       car.input.boost = boost;
     }
 
+    // IA sur un tracé libre (karting) : visée avant le long du tracé, décalage de voie et levée de pied en virage.
+    updatePathAI(car, dt) {
+      car.aiThink -= dt;
+      if (car.aiThink <= 0 || car.target < 0 || car.target === car.id || !this.cars[car.target]) {
+        this.chooseTarget(car);
+      }
+
+      const track = this.track;
+      const near = nearestOnTrack(track, car.x, car.z);
+      const speed = Math.hypot(car.vx, car.vz);
+
+      // Virage prévu : visée plus courte et pied levé dans les virages serrés.
+      const probe = trackPointAt(track, near.s + 7);
+      const bend = 1 - (near.tx * probe.tx + near.tz * probe.tz);
+      const look = M.clamp(5.4 + speed * 0.34 - bend * 3.4, 4.0, 11.0);
+      const laneMax = Math.max(1.4, track.halfSpan - 3.4);
+      const lane = M.clamp(car.laneOffset, -laneMax, laneMax);
+      const q = trackPointAt(track, near.s + look);
+      let tx = q.x + q.nx * lane, tz = q.z + q.nz * lane;
+
+      // Petit bonus d'agressivité : viser un rival juste devant, sans quitter la piste.
+      const rival = this.cars[car.target];
+      if (rival && rival !== car) {
+        const rdx = rival.x - car.x, rdz = rival.z - car.z;
+        const rd = Math.hypot(rdx, rdz);
+        const gx = tx - car.x, gz = tz - car.z;
+        const gd = Math.hypot(gx, gz) || 1;
+        const align = rd > 0.01 ? (rdx * gx + rdz * gz) / (rd * gd) : 0;
+        if (rd < 6.5 && align > 0.55) {
+          const w = 0.42 * (1 - rd / 6.5);
+          tx += rdx * w;
+          tz += rdz * w;
+        }
+      }
+
+      const dx = tx - car.x, dz = tz - car.z;
+      const diff = M.wrapAngle(Math.atan2(dx, dz) - car.angle);
+      const absDiff = Math.abs(diff);
+      const wobble = Math.sin(this.time * car.wobbleFreq + car.wobblePhase) * 0.05;
+      let steer = M.clamp(diff * 2.6 + wobble, -1, 1);
+      let throttle = 1;
+      if (absDiff > 1.9) throttle = 0.3;
+      else if (absDiff > 1.0) throttle = 0.62;
+      if (bend > 0.75) throttle = Math.min(throttle, 0.6);
+      else if (bend > 0.38) throttle = Math.min(throttle, 0.8);
+
+      // Détection de blocage : marche arrière brève.
+      if (absDiff > 1.1 && speed < 1.4) car.stuck += dt;
+      else car.stuck = Math.max(0, car.stuck - dt * 2.2);
+      if (car.stuck > 0.9) {
+        car.reverseTimer = 0.6;
+        car.stuck = 0;
+      }
+      if (car.reverseTimer > 0) {
+        car.reverseTimer -= dt;
+        throttle = -1;
+        steer = -Math.sign(diff || 1);
+      }
+
+      if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
+      if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
+      let boost = car.aiBoostTimer > 0 && car.boost > 0.015;
+      if (!boost && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 && absDiff < 0.2 && bend < 0.25 && car.boost > 0.55) {
+        car.aiBoostTimer = 0.4 + Math.random() * 0.3;
+        car.aiBoostCooldown = Math.max(1.6, 2.4 + Math.random() * 1.8 - (car.aggression - 1) * 1.4);
+        boost = true;
+      }
+
+      car.input.throttle = throttle;
+      car.input.steer = steer;
+      car.input.boost = boost;
+    }
+
     checkGates(car) {
       const gates = this.gates;
       const px = car.px, pz = car.pz;
@@ -1581,13 +1801,21 @@
 
     updateWrongWay(dt) {
       const p = this.player;
-      const rx = this.race.rx || this.race.radius;
-      const rz = this.race.rz || this.race.radius;
-      const ang = Math.atan2(p.x / rx, p.z / rz);
       const speed = Math.hypot(p.vx, p.vz);
-      let tx = rx * Math.cos(ang), tz = -rz * Math.sin(ang);
-      const tl = Math.hypot(tx, tz) || 1;
-      tx /= tl; tz /= tl;
+      let tx, tz;
+      if (this.track) {
+        const near = nearestOnTrack(this.track, p.x, p.z);
+        tx = near.tx;
+        tz = near.tz;
+      } else {
+        const rx = this.race.rx || this.race.radius;
+        const rz = this.race.rz || this.race.radius;
+        const ang = Math.atan2(p.x / rx, p.z / rz);
+        tx = rx * Math.cos(ang);
+        tz = -rz * Math.sin(ang);
+        const tl = Math.hypot(tx, tz) || 1;
+        tx /= tl; tz /= tl;
+      }
       const along = p.vx * tx + p.vz * tz;
       if (speed > 3.5 && along < -0.4 * speed) p.wrongT += dt;
       else p.wrongT = Math.max(0, p.wrongT - dt * 2.5);
@@ -1658,6 +1886,7 @@
 
       for (let i = 0; i < cars.length; i++) {
         this.resolveObstacles(cars[i], now);
+        if (this.track) this.clampTrack(cars[i], now);
         this.clampWall(cars[i], now);
       }
     }
@@ -1755,6 +1984,39 @@
         car.lastWallHit = now;
         const power = Math.min(1, vn / 16);
         this.spawnSparks(nx * (limit - 0.15), 0.82, nz * (limit - 0.15), Math.min(18, Math.round(3 + vn * 1.1)), power, [0.3, 0.8, 1.0], nx, nz);
+        if (car.isPlayer) {
+          this.addShake(Math.min(0.5, 0.07 + vn * 0.025));
+          this.audio.crash(Math.min(0.6, 0.12 + vn * 0.03));
+        } else {
+          const distP = Math.hypot(car.x - this.player.x, car.z - this.player.z);
+          if (distP < 18) this.audio.crash((1 - distP / 18) * Math.min(0.4, 0.1 + vn * 0.015));
+        }
+      }
+    }
+
+    // Tracé de karting : les bordures de piste (à halfSpan du centre) retiennent les voitures.
+    clampTrack(car, now) {
+      const track = this.track;
+      const near = nearestOnTrack(track, car.x, car.z);
+      const limit = track.halfSpan - 0.95;
+      if (near.dist <= limit) return;
+      const side = ((car.x - near.x) * near.nx + (car.z - near.z) * near.nz) < 0 ? -1 : 1;
+      const nx = near.nx * side, nz = near.nz * side;
+      const over = near.dist - limit;
+      car.x -= nx * over;
+      car.z -= nz * over;
+
+      const vn = car.vx * nx + car.vz * nz;
+      if (vn <= 0) return;
+      car.vx -= (1 + 0.62) * vn * nx;
+      car.vz -= (1 + 0.62) * vn * nz;
+      car.angularVel += (Math.random() - 0.5) * Math.min(1.4, vn * 0.2);
+
+      if (vn > 4 && now - car.lastWallHit > 0.25) {
+        car.lastWallHit = now;
+        const power = Math.min(1, vn / 16);
+        const spx = near.x + nx * limit, spz = near.z + nz * limit;
+        this.spawnSparks(spx, 0.82, spz, Math.min(18, Math.round(3 + vn * 1.1)), power, [1.0, 0.5, 0.75], nx, nz);
         if (car.isPlayer) {
           this.addShake(Math.min(0.5, 0.07 + vn * 0.025));
           this.audio.crash(Math.min(0.6, 0.12 + vn * 0.03));

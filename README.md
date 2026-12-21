@@ -30,18 +30,20 @@ Sur téléphone et tablette, des boutons tactiles apparaissent en bas de l’éc
 - Percutez un rival lance lancée pour marquer des points. Plus le choc est fort, plus le score est élevé.
 - Le turbo se vide quand vous l’utilisez et se recharge avec le temps et les charges réussies.
 - Un choc contre la paroi ne rapporte rien : il faut viser les autres voitures.
+- Sur le terrain **Circuit**, les portes franchies dans le bon ordre et les tours terminés rapportent aussi des points.
 - Le classement final départage les six pilotes.
 
 ## Terrains
 
-Le menu principal propose quatre terrains. Le choix sert dès la manche suivante et reste mémorisé dans le navigateur.
+Le menu principal propose cinq terrains. Le choix sert dès la manche suivante et reste mémorisé dans le navigateur.
 
 - **Classique** : l’arène ronde d’origine, sans obstacle.
 - **Obstacles** : un pilier central, six tampons et six bornes à contourner.
 - **Anneau** : une grande île au centre, le circuit fait le tour.
 - **Double anneau** : deux îles côte à côte forment un circuit en huit.
+- **Circuit** : une île centrale, un sens de course imposé et huit portes à franchir dans l’ordre. Chaque porte rapporte 20 points et chaque tour terminé 60 points de plus. La prochaine porte est signalée en vert (barre au sol, plots et faisceau) ; la porte de départ est rose. Rouler à contresens affiche « Sens interdit ! » et ne rapporte rien.
 
-Les voitures rebondissent contre les obstacles comme contre la paroi, mais sans marquer de points. L’ordinateur sait aussi les éviter.
+Les voitures rebondissent contre les obstacles comme contre la paroi, mais sans marquer de points. L’ordinateur sait aussi les éviter et, sur le Circuit, il suit le sens imposé et franchit les portes comme vous.
 
 ## Paramètres graphiques
 

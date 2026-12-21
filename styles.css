@@ -345,6 +345,54 @@ kbd.wide {
   animation: scorePop 0.32s ease-out;
 }
 
+.race-hud {
+  position: absolute;
+  top: 112px;
+  left: max(16px, calc((100vw - 1000px) / 2 + 12px));
+  min-width: 132px;
+  padding: 10px 14px 11px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+  transition: border-color 0.2s ease;
+}
+
+.race-hud strong {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--display);
+  font-size: 1.7rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  color: #b5fbff;
+  text-shadow: 0 0 18px rgba(46, 230, 255, 0.35);
+  font-variant-numeric: tabular-nums;
+}
+
+.race-gate {
+  display: block;
+  margin-top: 4px;
+  color: #e9e9fb;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.race-hud.wrong {
+  border-color: rgba(255, 61, 141, 0.7);
+}
+
+.race-hud.wrong .race-gate {
+  color: var(--pink);
+  animation: urgentPulse 0.7s ease-in-out infinite;
+}
+
 .controls-hint {
   position: absolute;
   left: 50%;
@@ -1343,6 +1391,22 @@ kbd.wide {
     border-radius: 14px;
   }
 
+  .race-hud {
+    top: 92px;
+    left: 8px;
+    min-width: 104px;
+    padding: 8px 10px 9px;
+    border-radius: 14px;
+  }
+
+  .race-hud strong {
+    font-size: 1.35rem;
+  }
+
+  .race-gate {
+    font-size: 0.62rem;
+  }
+
   .leaderboard-title {
     padding: 0 6px 5px;
     font-size: 0.58rem;
@@ -1423,12 +1487,16 @@ kbd.wide {
   }
 
   .arena-note {
-    margin: 8px auto 14px;
+    margin: 8px auto 10px;
     font-size: 0.74rem;
   }
 
   .menu-info {
-    margin: 14px 0;
+    margin: 10px 0;
+  }
+
+  .menu-foot {
+    margin-top: 10px;
   }
 
   .score-panel {
@@ -1643,6 +1711,7 @@ kbd.wide {
   .small-card,
   .settings-card,
   .timer-panel.urgent strong,
+  .race-hud.wrong .race-gate,
   .score-panel.bump strong,
   .lb-row.score-pop .lb-score {
     animation: none !important;

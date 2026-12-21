@@ -79,8 +79,52 @@
         { shape: 'circle', x: -9, z: 0, r: 4.8, kind: 'island', color: ACCENT_CYAN },
         { shape: 'circle', x: 9, z: 0, r: 4.8, kind: 'island', color: ACCENT_AMBER }
       ]
+    },
+    circuit: {
+      name: 'Circuit',
+      note: 'Un anneau à sens unique et huit portes à franchir dans l’ordre. Chaque porte rapporte des points, et chaque tour terminé encore plus. Suivez la porte verte.',
+      obstacles: [{ shape: 'circle', x: 0, z: 0, r: 7.3, kind: 'island', color: ACCENT_CYAN }],
+      race: { gates: 8, radius: 15.2, halfSpan: 7.6, points: 20, lapBonus: 60 }
     }
   };
+
+  // Portes d'un circuit : segments radiaux que les voitures coupent dans le sens imposé (angle croissant).
+  function buildGates(arena) {
+    const gates = [];
+    const race = arena && arena.race;
+    if (!race) return gates;
+    for (let i = 0; i < race.gates; i++) {
+      const a = i * TAU / race.gates;
+      const sx = Math.sin(a), cz = Math.cos(a);
+      gates.push({
+        index: i,
+        angle: a,
+        x: sx * race.radius,
+        z: cz * race.radius,
+        ax: sx * (race.radius - race.halfSpan),
+        az: cz * (race.radius - race.halfSpan),
+        bx: sx * (race.radius + race.halfSpan),
+        bz: cz * (race.radius + race.halfSpan),
+        tx: cz,
+        tz: -sx,
+        reach: race.halfSpan + 1.5,
+        isFinish: i === 0
+      });
+    }
+    return gates;
+  }
+
+  // Intersection entre le trajet d'une voiture (P→Q) et une porte (A→B). Renvoie t dans [0,1], ou -1.
+  function segmentHit(px, pz, qx, qz, ax, az, bx, bz) {
+    const rx = qx - px, rz = qz - pz;
+    const sx = bx - ax, sz = bz - az;
+    const den = rx * sz - rz * sx;
+    if (Math.abs(den) < 1e-9) return -1;
+    const t = ((ax - px) * sz - (az - pz) * sx) / den;
+    const u = ((ax - px) * rz - (az - pz) * rx) / den;
+    if (t < 0 || t > 1 || u < 0 || u > 1) return -1;
+    return t;
+  }
 
   const CAR_DEFS = [
     { name: 'VOUS', color: [0.16, 0.86, 1.0], isPlayer: true, turnRate: 2.55, playerBias: 1, aggression: 1, wobblePhase: 0 },
@@ -137,6 +181,9 @@
         qualityNote: $('quality-note'),
         deviceNote: $('device-note'),
         arenaNote: $('arena-note'),
+        raceHud: $('race-hud'),
+        raceLap: $('race-lap'),
+        raceGate: $('race-gate'),
         countdown: $('countdown'),
         hurtFlash: $('hurt-flash'),
         muteBtn: $('mute-btn'),
@@ -194,6 +241,8 @@
           input: playerInput(),
           aiThink: 0, target: -1, stuck: 0, reverseTimer: 0, aiBoostTimer: 0, aiBoostCooldown: 1.5,
           aiRest: 0, aiWanderX: 0, aiWanderZ: 0,
+          gateNext: 0, laps: 0, gatesPassed: 0, px: 0, pz: 0,
+          wrongT: 0, wrongWarned: false, laneOffset: ((i % 3) - 1) * 2.2,
           lastWallHit: -10
         };
       });
@@ -201,6 +250,7 @@
 
       this.particles = [];
       this.lastImpact = Object.create(null);
+      this.lastWrongToast = -10;
 
       this.keys = { up: false, down: false, left: false, right: false, boost: false };
       this.touch = { up: false, down: false, left: false, right: false, boost: false };
@@ -242,6 +292,10 @@
       this.arenaId = this.loadArenaId();
       this.arena = ARENAS[this.arenaId];
       this.obstacles = this.arena.obstacles;
+      this.race = this.arena.race || null;
+      this.gates = buildGates(this.arena);
+      this.lastRaceLap = '';
+      this.lastRaceGate = '';
 
       this.buildLeaderboard();
       this.bindUI();
@@ -449,6 +503,8 @@
       this.arenaId = id;
       this.arena = ARENAS[id];
       this.obstacles = this.arena.obstacles;
+      this.race = this.arena.race || null;
+      this.gates = buildGates(this.arena);
       this.saveQualityMode();
       this.syncArenaUI();
       this.audio.resume();
@@ -745,10 +801,27 @@
     resetRound() {
       for (let i = 0; i < this.cars.length; i++) {
         const car = this.cars[i];
-        const a = -Math.PI / 2 + i * TAU / this.cars.length;
-        car.x = Math.sin(a) * START_RADIUS;
-        car.z = Math.cos(a) * START_RADIUS;
-        car.angle = Math.atan2(-car.x, -car.z);
+        if (this.race) {
+          // Circuit : grille de départ en deux colonnes, juste derrière la ligne de départ (porte 0).
+          const row = Math.floor(i / 2), col = i % 2;
+          const a = -(0.17 + row * 0.19 + col * 0.04);
+          const r = this.race.radius + (col === 0 ? -1.7 : 1.7);
+          car.x = Math.sin(a) * r;
+          car.z = Math.cos(a) * r;
+          car.angle = a + Math.PI / 2;
+        } else {
+          const a = -Math.PI / 2 + i * TAU / this.cars.length;
+          car.x = Math.sin(a) * START_RADIUS;
+          car.z = Math.cos(a) * START_RADIUS;
+          car.angle = Math.atan2(-car.x, -car.z);
+        }
+        car.px = car.x;
+        car.pz = car.z;
+        car.gateNext = 0;
+        car.laps = 0;
+        car.gatesPassed = 0;
+        car.wrongT = 0;
+        car.wrongWarned = false;
         car.vx = 0;
         car.vz = 0;
         car.angularVel = 0;
@@ -786,6 +859,7 @@
       this.snapCamera = false;
       this.particles.length = 0;
       this.lastImpact = Object.create(null);
+      this.lastWrongToast = -10;
       this.lbLastScores = [];
       this.lastLbUpdate = -1;
 
@@ -803,6 +877,16 @@
       this.dom.scorePanel.classList.remove('bump');
       this.dom.boostFill.style.width = '55%';
       this.dom.boostPanel.classList.remove('active', 'empty');
+      this.lastRaceLap = '';
+      this.lastRaceGate = '';
+      if (this.dom.raceHud) {
+        this.dom.raceHud.classList.toggle('hidden', !this.race);
+        this.dom.raceHud.classList.remove('wrong');
+        if (this.race) {
+          this.dom.raceLap.textContent = 'Tour 1';
+          this.dom.raceGate.textContent = 'Porte 1/' + this.gates.length;
+        }
+      }
       this.updateLeaderboard(true);
     }
 
@@ -1041,7 +1125,9 @@
         player: this.player,
         particles: this.particles,
         arena: this.arenaId,
-        obstacles: this.obstacles
+        obstacles: this.obstacles,
+        gates: this.gates,
+        nextGate: this.player.gateNext
       });
 
       global.requestAnimationFrame(this.frame);
@@ -1061,11 +1147,17 @@
 
       for (let i = 0; i < this.cars.length; i++) {
         const car = this.cars[i];
+        car.px = car.x;
+        car.pz = car.z;
         if (!car.isPlayer) this.updateAI(car, dt);
         this.updateDrive(car, car.input, dt);
       }
 
       this.resolveCollisions();
+      if (this.race) {
+        for (let i = 0; i < this.cars.length; i++) this.checkGates(this.cars[i]);
+        this.updateWrongWay(dt);
+      }
       this.emitBoostParticles(dt);
       this.audio.setEngine(Math.hypot(this.player.vx, this.player.vz), pInput.throttle, this.player.boosting, true);
 
@@ -1200,6 +1292,10 @@
     }
 
     updateAI(car, dt) {
+      if (this.race) {
+        this.updateCircuitAI(car, dt);
+        return;
+      }
       car.aiThink -= dt;
       if (car.aiThink <= 0 || car.target < 0 || car.target === car.id || !this.cars[car.target]) {
         this.chooseTarget(car);
@@ -1312,6 +1408,138 @@
       car.input.throttle = throttle;
       car.input.steer = steer;
       car.input.boost = boost;
+    }
+
+    /* ---------------- Circuit : portes et sens imposé ---------------- */
+
+    updateCircuitAI(car, dt) {
+      car.aiThink -= dt;
+      if (car.aiThink <= 0 || car.target < 0 || car.target === car.id || !this.cars[car.target]) {
+        this.chooseTarget(car);
+      }
+
+      // Point visé un peu devant sur l'anneau, toujours dans le sens imposé.
+      const gate = this.gates[car.gateNext];
+      const ang = Math.atan2(car.x, car.z);
+      let delta = gate.angle - ang;
+      delta = ((delta % TAU) + TAU) % TAU;
+      const ahead = M.clamp(delta + 0.12, 0.34, 0.66);
+      const ta = ang + ahead;
+      const lane = M.clamp(this.race.radius + car.laneOffset, this.race.radius - 4.0, this.race.radius + 4.0);
+      let tx = Math.sin(ta) * lane, tz = Math.cos(ta) * lane;
+
+      // Petit bonus d'agressivité : viser un rival juste devant, sans quitter la piste.
+      const rival = this.cars[car.target];
+      if (rival && rival !== car) {
+        const rdx = rival.x - car.x, rdz = rival.z - car.z;
+        const rd = Math.hypot(rdx, rdz);
+        const gx = tx - car.x, gz = tz - car.z;
+        const gd = Math.hypot(gx, gz) || 1;
+        const align = rd > 0.01 ? (rdx * gx + rdz * gz) / (rd * gd) : 0;
+        if (rd < 6.5 && align > 0.55) {
+          const w = 0.42 * (1 - rd / 6.5);
+          tx += rdx * w;
+          tz += rdz * w;
+        }
+      }
+
+      const dx = tx - car.x, dz = tz - car.z;
+      const diff = M.wrapAngle(Math.atan2(dx, dz) - car.angle);
+      const absDiff = Math.abs(diff);
+      const wobble = Math.sin(this.time * car.wobbleFreq + car.wobblePhase) * 0.05;
+      let steer = M.clamp(diff * 2.6 + wobble, -1, 1);
+      let throttle = 1;
+      if (absDiff > 1.9) throttle = 0.3;
+      else if (absDiff > 1.0) throttle = 0.62;
+
+      // Détection de blocage : marche arrière brève.
+      const speed = Math.hypot(car.vx, car.vz);
+      if (absDiff > 1.1 && speed < 1.4) car.stuck += dt;
+      else car.stuck = Math.max(0, car.stuck - dt * 2.2);
+      if (car.stuck > 0.9) {
+        car.reverseTimer = 0.6;
+        car.stuck = 0;
+      }
+      if (car.reverseTimer > 0) {
+        car.reverseTimer -= dt;
+        throttle = -1;
+        steer = -Math.sign(diff || 1);
+      }
+
+      if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
+      if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
+      let boost = car.aiBoostTimer > 0 && car.boost > 0.015;
+      if (!boost && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 && absDiff < 0.22 && car.boost > 0.55) {
+        car.aiBoostTimer = 0.4 + Math.random() * 0.3;
+        car.aiBoostCooldown = Math.max(1.6, 2.4 + Math.random() * 1.8 - (car.aggression - 1) * 1.4);
+        boost = true;
+      }
+
+      car.input.throttle = throttle;
+      car.input.steer = steer;
+      car.input.boost = boost;
+    }
+
+    checkGates(car) {
+      const gates = this.gates;
+      const px = car.px, pz = car.pz;
+      const mx = car.x - px, mz = car.z - pz;
+      const mlen = Math.hypot(mx, mz);
+      if (mlen < 0.002) return;
+      for (let i = 0; i < gates.length; i++) {
+        const g = gates[i];
+        if (Math.hypot(g.x - px, g.z - pz) > g.reach + mlen) continue;
+        if (segmentHit(px, pz, car.x, car.z, g.ax, g.az, g.bx, g.bz) < 0) continue;
+        if (mx * g.tx + mz * g.tz > 0) this.passGate(car, g);
+        else this.wrongWayGate(car);
+      }
+    }
+
+    passGate(car, gate) {
+      if (gate.index !== car.gateNext) return;
+      const race = this.race;
+      const count = this.gates.length;
+      car.gateNext = (gate.index + 1) % count;
+      car.gatesPassed += 1;
+      let pts = race.points;
+      let lap = false;
+      if (car.gateNext === 0) {
+        car.laps += 1;
+        pts += race.lapBonus;
+        lap = true;
+      }
+      car.score += pts;
+      car.boost = Math.min(1, car.boost + (lap ? 0.2 : 0.06));
+
+      if (car.isPlayer) {
+        this.showToast(lap ? '+' + pts + ' TOUR ' + car.laps + ' !' : '+' + pts + ' PORTE ' + car.gateNext + '/' + count, lap ? 'gold' : 'good');
+        this.audio.gate(lap);
+        this.spawnSparks(gate.x, 1.1, gate.z, lap ? 18 : 8, 0.5, lap ? [1, 0.85, 0.3] : [0.3, 0.95, 1], gate.tx, gate.tz);
+      }
+    }
+
+    wrongWayGate(car) {
+      if (!car.isPlayer) return;
+      if (this.playTime - this.lastWrongToast < 2.2) return;
+      this.lastWrongToast = this.playTime;
+      this.showToast('SENS INTERDIT !', 'bad');
+      this.audio.wrongWay();
+    }
+
+    updateWrongWay(dt) {
+      const p = this.player;
+      const ang = Math.atan2(p.x, p.z);
+      const speed = Math.hypot(p.vx, p.vz);
+      const along = p.vx * Math.cos(ang) - p.vz * Math.sin(ang);
+      if (speed > 3.5 && along < -0.4 * speed) p.wrongT += dt;
+      else p.wrongT = Math.max(0, p.wrongT - dt * 2.5);
+      if (p.wrongT > 0.9 && !p.wrongWarned) {
+        p.wrongWarned = true;
+        this.showToast('SENS INTERDIT !', 'bad');
+        this.audio.wrongWay();
+      } else if (p.wrongT <= 0) {
+        p.wrongWarned = false;
+      }
     }
 
     /* ---------------- Collisions et score ---------------- */
@@ -1827,6 +2055,21 @@
       }
       this.dom.boostPanel.classList.toggle('active', p.boosting);
       this.dom.boostPanel.classList.toggle('empty', p.boostLocked || p.boost < 0.05);
+
+      if (this.race && this.dom.raceHud) {
+        const wrong = p.wrongT > 0.9;
+        const lapText = 'Tour ' + (p.laps + 1);
+        const gateText = wrong ? 'Sens interdit !' : 'Porte ' + (p.gateNext + 1) + '/' + this.gates.length;
+        if (lapText !== this.lastRaceLap) {
+          this.dom.raceLap.textContent = lapText;
+          this.lastRaceLap = lapText;
+        }
+        if (gateText !== this.lastRaceGate) {
+          this.dom.raceGate.textContent = gateText;
+          this.lastRaceGate = gateText;
+        }
+        this.dom.raceHud.classList.toggle('wrong', wrong);
+      }
 
       if (this.time - this.lastLbUpdate > 0.12) {
         this.lastLbUpdate = this.time;

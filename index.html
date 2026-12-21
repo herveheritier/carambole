@@ -34,6 +34,12 @@
         </div>
       </div>
 
+      <aside id="race-hud" class="race-hud hidden" aria-label="Progression du circuit">
+        <span class="hud-label">Circuit</span>
+        <strong id="race-lap">Tour 1</strong>
+        <span id="race-gate" class="race-gate">Porte 1/8</span>
+      </aside>
+
       <aside class="leaderboard" aria-label="Classement de la manche">
         <div class="leaderboard-title">Classement</div>
         <ol id="leaderboard-list"></ol>
@@ -92,6 +98,10 @@
             <label class="arena-option">
               <input type="radio" name="arena" value="eight">
               <span class="arena-box">Double anneau</span>
+            </label>
+            <label class="arena-option">
+              <input type="radio" name="arena" value="circuit">
+              <span class="arena-box">Circuit</span>
             </label>
           </div>
         </fieldset>

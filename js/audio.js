@@ -192,6 +192,24 @@
       this.beep(990, 0.16, 0.05, 'triangle', 0.07);
     }
 
+    gate(lap) {
+      if (!this.ctx) return;
+      if (lap) {
+        this.beep(660, 0.12, 0.06, 'triangle', 0);
+        this.beep(880, 0.14, 0.06, 'triangle', 0.08);
+        this.beep(1175, 0.24, 0.06, 'triangle', 0.16);
+      } else {
+        this.beep(740, 0.09, 0.05, 'triangle', 0);
+        this.beep(988, 0.12, 0.045, 'triangle', 0.06);
+      }
+    }
+
+    wrongWay() {
+      if (!this.ctx) return;
+      this.beep(196, 0.18, 0.07, 'sawtooth', 0);
+      this.beep(146, 0.22, 0.06, 'sawtooth', 0.12);
+    }
+
     fanfare(win) {
       this.init();
       if (!this.ctx) return;

@@ -53,8 +53,14 @@
     '      float ring = 1.0 - smoothstep(0.05, 0.22, abs(r -3.3));',
     '      base += vec3(0.20, 0.085, 0.02) * ring * 0.75;',
     '      base += vec3(0.05, 0.03, 0.09) * smoothstep(19.0, 23.5, r) * 0.8;',
-    '    } else {',
+    '    } else if (uFloorMode < 2.5) {',
     '      base = mix(vec3(0.035, 0.04, 0.085), vec3(0.075, 0.08, 0.15), checker);',
+    '      base += vec3(0.05, 0.03, 0.09) * smoothstep(18.5, 23.5, r) * 0.85;',
+    '    } else {',
+    '      base = mix(vec3(0.03, 0.04, 0.08), vec3(0.065, 0.075, 0.14), checker);',
+    '      float band = 1.0 - smoothstep(0.0, 0.85, abs(r - 15.2));',
+    '      float dash = step(0.5, fract(atan(p.x, p.y + 0.0001) * 3.8197186));',
+    '      base += vec3(0.025, 0.10, 0.10) * band * (0.35 + 0.65 * dash);',
     '      base += vec3(0.05, 0.03, 0.09) * smoothstep(18.5, 23.5, r) * 0.85;',
     '    }',
     '  }',
@@ -471,7 +477,7 @@
       gl.uniform1f(loc.uEmissive, o.emissive || 0);
       gl.uniform1f(loc.uSpecular, o.specular || 0);
       gl.uniform1f(loc.uAlpha, o.alpha === undefined ? 1 : o.alpha);
-      gl.uniform1f(loc.uFloorMode, o.floorMode ? 1 : 0);
+      gl.uniform1f(loc.uFloorMode, o.floorMode || 0);
       this._bindMesh(mesh);
       gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
     }
@@ -499,7 +505,7 @@
 
       // Sol extérieur sombre, puis piste quadrillée.
       this._lit(meshes.disk, M.mul(M.T(0, -0.06, 0), M.S(52, 1, 52)), [0.045, 0.05, 0.1], { emissive: 0.35, specular: 0.02 });
-      this._lit(meshes.disk, M.mul(M.T(0, 0, 0), M.S(24.5, 1, 24.5)), [1, 1, 1], { emissive: 0, specular: 0.12, floorMode: classic ? 1 : 2 });
+      this._lit(meshes.disk, M.mul(M.T(0, 0, 0), M.S(24.5, 1, 24.5)), [1, 1, 1], { emissive: 0, specular: 0.12, floorMode: classic ? 1 : (scene.arena === 'circuit' ? 3 : 2) });
 
       // Cercles lumineux au sol.
       this._lit(ring, M.mul(M.T(0, 0.05, 0), M.S(23.45, 4.0, 23.45)), [0.36, 0.22, 0.78], { emissive: 0.8 });
@@ -510,8 +516,9 @@
         this._lit(cyl, M.mul(M.T(0, 0.035, 0), M.S(0.9, 0.06, 0.9)), [1.0, 0.74, 0.24], { emissive: 0.85, specular: 0.2 });
       }
 
-      // Obstacles du terrain choisi.
+      // Obstacles du terrain choisi, puis portes du circuit.
       this._drawObstacles(scene.obstacles);
+      this._drawGates(scene);
 
       // Paroi intérieure de l'arène.
       this._lit(meshes.wall, M.mul(M.T(0, 0.75, 0), M.S(24, 1.5, 24)), [0.075, 0.065, 0.17], { emissive: 0.22, specular: 0.18 });
@@ -584,6 +591,44 @@
           this._lit(torus, M.mul(M.T(ob.x, h * 0.62, ob.z), M.S(r * 1.03, 3.2, r * 1.03)), col, { emissive: 0.7, specular: 0.3 });
           this._lit(ring, M.mul(M.T(ob.x, 0.06, ob.z), M.S(r + 0.45, 4.0, r + 0.45)), col, { emissive: 0.75 });
           this._lit(sphere, M.mul(M.T(ob.x, h + 0.16, ob.z), M.S(r * 0.42, r * 0.42, r * 0.42)), col, { emissive: 1.0 });
+        }
+      }
+    }
+
+    _drawGates(scene) {
+      const gates = scene.gates;
+      if (!gates || gates.length === 0) return;
+      const meshes = this.meshes;
+      const box = meshes.box;
+      const cyl = meshes.cylinder;
+      const sphere = meshes.sphere;
+      const ring = meshes.ring;
+      const nextIndex = scene.nextGate === undefined ? 0 : scene.nextGate;
+      const pulse = 0.72 + 0.28 * Math.sin(scene.time * 5.2);
+      // Plots posés sur les bords de la piste : île au centre (rayon 7.3) et paroi à 24.
+      const innerR = 8.15;
+      const outerR = 22.25;
+      const span = outerR - innerR;
+
+      for (let i = 0; i < gates.length; i++) {
+        const g = gates[i];
+        const isNext = g.index === nextIndex;
+        const base = g.isFinish ? [1.0, 0.3, 0.62] : [0.5, 0.46, 1.0];
+        const col = isNext ? [0.28, 1.0, 0.7] : base;
+
+        // Barre lumineuse au sol, en travers de la piste.
+        const bar = M.mul(M.T(g.x, 0.05, g.z), M.mul(M.RY(g.angle), M.S(isNext ? 0.9 : 0.5, 0.08, span)));
+        this._lit(box, bar, col, { emissive: isNext ? 1.0 : 0.55, specular: 0.2 });
+
+        // Deux plots à lumière : bord intérieur et bord extérieur.
+        const h = isNext ? 2.6 : 1.9;
+        for (let k = 0; k < 2; k++) {
+          const rr = k === 0 ? innerR : outerR;
+          const px = Math.sin(g.angle) * rr;
+          const pz = Math.cos(g.angle) * rr;
+          this._lit(cyl, M.mul(M.T(px, h * 0.5, pz), M.S(0.24, h, 0.24)), [0.1, 0.11, 0.22], { emissive: 0.12, specular: 0.45 });
+          this._lit(ring, M.mul(M.T(px, h * 0.72, pz), M.S(0.36, 3.4, 0.36)), col, { emissive: 0.85 });
+          this._lit(sphere, M.mul(M.T(px, h + 0.18, pz), M.S(0.24, 0.24, 0.24)), col, { emissive: 1.0 });
         }
       }
     }
@@ -695,6 +740,14 @@
         const pulse = 1.95 + Math.sin(scene.time * 5) * 0.06;
         const marker = M.mul(M.T(player.x, 0.07, player.z), M.S(pulse, 4.2, pulse));
         this._lit(this.meshes.ring, marker, [0.2, 0.9, 1.0], { emissive: 1, alpha: 0.55 });
+      }
+
+      // Faisceau qui signale la prochaine porte du circuit.
+      if (scene.gates && scene.gates.length && this.quality.halos) {
+        const gate = scene.gates[scene.nextGate] || scene.gates[0];
+        const pulse = 0.7 + 0.3 * Math.sin(scene.time * 5.2);
+        const model = M.mul(M.T(gate.x, 5.6, gate.z), M.S(1.5, 11.0, 1.5));
+        this._lit(this.meshes.beam, model, [0.28, 1.0, 0.7], { emissive: 1, alpha: 0.06 * pulse });
       }
 
       // Faisceaux des lampes.

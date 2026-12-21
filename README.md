@@ -32,6 +32,17 @@ Sur téléphone et tablette, des boutons tactiles apparaissent en bas de l’éc
 - Un choc contre la paroi ne rapporte rien : il faut viser les autres voitures.
 - Le classement final départage les six pilotes.
 
+## Terrains
+
+Le menu principal propose quatre terrains. Le choix sert dès la manche suivante et reste mémorisé dans le navigateur.
+
+- **Classique** : l’arène ronde d’origine, sans obstacle.
+- **Obstacles** : un pilier central, six tampons et six bornes à contourner.
+- **Anneau** : une grande île au centre, le circuit fait le tour.
+- **Double anneau** : deux îles côte à côte forment un circuit en huit.
+
+Les voitures rebondissent contre les obstacles comme contre la paroi, mais sans marquer de points. L’ordinateur sait aussi les éviter.
+
 ## Paramètres graphiques
 
 Le bouton **Paramètres** du menu principal ouvre un écran pour équilibrer performance et qualité :
@@ -46,8 +57,8 @@ Le choix est enregistré dans le navigateur (`localStorage`) et s’applique imm
 - `index.html` : structure de la page et interface (HUD, menus, commandes tactiles).
 - `styles.css` : mise en page, thème forain néon et adaptations mobiles.
 - `js/math.js` : vecteurs, matrices 4×4, caméra et matrice des normales.
-- `js/renderer.js` : contexte WebGL, shaders GLSL, génération des maillages, arène, voitures et particules.
+- `js/renderer.js` : contexte WebGL, shaders GLSL, génération des maillages, arène, obstacles, voitures et particules.
 - `js/audio.js` : sons (chocs, turbo, compte à rebours) et ronflement du moteur synthétisés avec l’API Web Audio.
-- `js/game.js` : boucle de jeu, physique arcade, collisions, IA, score, caméra et interface.
+- `js/game.js` : boucle de jeu, physique arcade, collisions, terrains et obstacles, IA, score, caméra et interface.
 
 Aucun CDN, aucune police distante et aucune dépendance npm ne sont utilisés par le jeu.

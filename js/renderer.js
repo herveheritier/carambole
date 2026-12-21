@@ -43,15 +43,20 @@
     '    vec2 p = vWorldPos.xz;',
     '    vec2 cell = floor(p * 0.44);',
     '    float checker = mod(cell.x + cell.y + 40.0, 2.0);',
-    '    base = mix(vec3(0.05, 0.06, 0.12), vec3(0.105, 0.11, 0.195), checker);',
     '    float r = length(p);',
-    '    float lane = 0.0;',
-    '    lane += 1.0 - smoothstep(0.055, 0.19, abs(r - 7.5));',
-    '    lane += 1.0 - smoothstep(0.055, 0.19, abs(r - 15.0));',
-    '    base += vec3(0.04, 0.13, 0.17) * lane * 0.6;',
-    '    float ring = 1.0 - smoothstep(0.05, 0.22, abs(r - 3.3));',
-    '    base += vec3(0.20, 0.085, 0.02) * ring * 0.75;',
-    '    base += vec3(0.05, 0.03, 0.09) * smoothstep(19.0, 23.5, r) * 0.8;',
+    '    if (uFloorMode < 1.5) {',
+    '      base = mix(vec3(0.05, 0.06, 0.12), vec3(0.105, 0.11, 0.195), checker);',
+    '      float lane = 0.0;',
+    '      lane += 1.0 - smoothstep(0.055, 0.19, abs(r - 7.5));',
+    '      lane += 1.0 - smoothstep(0.055, 0.19, abs(r - 15.0));',
+    '      base += vec3(0.04, 0.13, 0.17) * lane * 0.6;',
+    '      float ring = 1.0 - smoothstep(0.05, 0.22, abs(r -3.3));',
+    '      base += vec3(0.20, 0.085, 0.02) * ring * 0.75;',
+    '      base += vec3(0.05, 0.03, 0.09) * smoothstep(19.0, 23.5, r) * 0.8;',
+    '    } else {',
+    '      base = mix(vec3(0.035, 0.04, 0.085), vec3(0.075, 0.08, 0.15), checker);',
+    '      base += vec3(0.05, 0.03, 0.09) * smoothstep(18.5, 23.5, r) * 0.85;',
+    '    }',
     '  }',
     '  vec3 N = normalize(vNormal);',
     '  vec3 L = normalize(vec3(0.42, 0.82, 0.38));',
@@ -67,7 +72,7 @@
     '  vec3 color = mix(lit, base, clamp(uEmissive, 0.0, 1.0));',
     '  float dist = length(uCamPos - vWorldPos);',
     '  float fog = 1.0 - exp(-uFogDensity * dist * dist);',
-    '  color = mix(color, uFogColor, clamp(fog, 0.0, 0.55) * (1.0 - uFloorMode * 0.55));',
+    '  color = mix(color, uFogColor, clamp(fog, 0.0, 0.55) * (1.0 - step(0.5, uFloorMode) * 0.55));',
     '  gl_FragColor = vec4(color, uAlpha);',
     '}'
   ].join('\n');
@@ -484,23 +489,29 @@
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    _drawArena(time) {
+    _drawArena(scene) {
       const meshes = this.meshes;
       const box = meshes.box;
       const cyl = meshes.cylinder;
       const sphere = meshes.sphere;
       const ring = meshes.ring;
+      const classic = !scene.arena || scene.arena === 'classic';
 
       // Sol extérieur sombre, puis piste quadrillée.
       this._lit(meshes.disk, M.mul(M.T(0, -0.06, 0), M.S(52, 1, 52)), [0.045, 0.05, 0.1], { emissive: 0.35, specular: 0.02 });
-      this._lit(meshes.disk, M.mul(M.T(0, 0, 0), M.S(24.5, 1, 24.5)), [1, 1, 1], { emissive: 0, specular: 0.12, floorMode: 1 });
+      this._lit(meshes.disk, M.mul(M.T(0, 0, 0), M.S(24.5, 1, 24.5)), [1, 1, 1], { emissive: 0, specular: 0.12, floorMode: classic ? 1 : 2 });
 
       // Cercles lumineux au sol.
       this._lit(ring, M.mul(M.T(0, 0.05, 0), M.S(23.45, 4.0, 23.45)), [0.36, 0.22, 0.78], { emissive: 0.8 });
-      this._lit(ring, M.mul(M.T(0, 0.052, 0), M.S(15.0, 4.4, 15.0)), [0.95, 0.2, 0.52], { emissive: 0.72 });
-      this._lit(ring, M.mul(M.T(0, 0.054, 0), M.S(7.5, 4.4, 7.5)), [0.08, 0.72, 0.9], { emissive: 0.8 });
-      this._lit(ring, M.mul(M.T(0, 0.055, 0), M.S(3.25, 4.6, 3.25)), [1.0, 0.72, 0.2], { emissive: 0.92 });
-      this._lit(cyl, M.mul(M.T(0, 0.035, 0), M.S(0.9, 0.06, 0.9)), [1.0, 0.74, 0.24], { emissive: 0.85, specular: 0.2 });
+      if (classic) {
+        this._lit(ring, M.mul(M.T(0, 0.052, 0), M.S(15.0, 4.4, 15.0)), [0.95, 0.2, 0.52], { emissive: 0.72 });
+        this._lit(ring, M.mul(M.T(0, 0.054, 0), M.S(7.5, 4.4, 7.5)), [0.08, 0.72, 0.9], { emissive: 0.8 });
+        this._lit(ring, M.mul(M.T(0, 0.055, 0), M.S(3.25, 4.6, 3.25)), [1.0, 0.72, 0.2], { emissive: 0.92 });
+        this._lit(cyl, M.mul(M.T(0, 0.035, 0), M.S(0.9, 0.06, 0.9)), [1.0, 0.74, 0.24], { emissive: 0.85, specular: 0.2 });
+      }
+
+      // Obstacles du terrain choisi.
+      this._drawObstacles(scene.obstacles);
 
       // Paroi intérieure de l'arène.
       this._lit(meshes.wall, M.mul(M.T(0, 0.75, 0), M.S(24, 1.5, 24)), [0.075, 0.065, 0.17], { emissive: 0.22, specular: 0.18 });
@@ -534,7 +545,47 @@
         this._lit(cyl, M.mul(M.T(x, 3.05, z), M.S(0.15, 5.5, 0.15)), [0.2, 0.21, 0.33], { emissive: 0.08, specular: 0.65 });
         this._lit(sphere, M.mul(M.T(x, 6.05, z), M.S(0.42, 0.42, 0.42)), col, { emissive: 1.0 });
       }
-      void time;
+    }
+
+    _drawObstacles(obstacles) {
+      if (!obstacles || obstacles.length === 0) return;
+      const meshes = this.meshes;
+      const box = meshes.box;
+      const cyl = meshes.cylinder;
+      const sphere = meshes.sphere;
+      const torus = meshes.torus;
+      const ring = meshes.ring;
+
+      for (let i = 0; i < obstacles.length; i++) {
+        const ob = obstacles[i];
+        const col = ob.color || [0.16, 0.82, 1.0];
+
+        if (ob.shape === 'box') {
+          const h = ob.h || 1.4;
+          this._lit(box, M.mul(M.T(ob.x, h * 0.5, ob.z), M.S(ob.hw * 2, h, ob.hd * 2)), [0.1, 0.11, 0.22], { emissive: 0.12, specular: 0.4 });
+          this._lit(box, M.mul(M.T(ob.x, h + 0.05, ob.z), M.S(ob.hw * 2 + 0.14, 0.12, ob.hd * 2 + 0.14)), col, { emissive: 0.85, specular: 0.3 });
+          continue;
+        }
+
+        const r = ob.r;
+        const island = ob.kind === 'island';
+        if (island) {
+          const h = ob.h || 1.15;
+          // Île : socle sombre, rebord néon, plot central et balise lumineuse.
+          this._lit(cyl, M.mul(M.T(ob.x, h * 0.5, ob.z), M.S(r, h, r)), [0.075, 0.075, 0.17], { emissive: 0.18, specular: 0.3 });
+          this._lit(torus, M.mul(M.T(ob.x, h, ob.z), M.S(r, 4.0, r)), col, { emissive: 0.85, specular: 0.3 });
+          this._lit(ring, M.mul(M.T(ob.x, 0.07, ob.z), M.S(r + 0.55, 4.2, r + 0.55)), col, { emissive: 0.9 });
+          this._lit(cyl, M.mul(M.T(ob.x, h + 0.45, ob.z), M.S(r * 0.42, 0.9, r * 0.42)), [0.1, 0.1, 0.22], { emissive: 0.15, specular: 0.45 });
+          this._lit(sphere, M.mul(M.T(ob.x, h + 1.05, ob.z), M.S(0.46, 0.46, 0.46)), col, { emissive: 1.0 });
+        } else {
+          const h = ob.h || 1.0;
+          // Plot tampon : cylindre sombre, anneau coloré et feu au sommet.
+          this._lit(cyl, M.mul(M.T(ob.x, h * 0.5, ob.z), M.S(r, h, r)), [0.1, 0.11, 0.22], { emissive: 0.12, specular: 0.45 });
+          this._lit(torus, M.mul(M.T(ob.x, h * 0.62, ob.z), M.S(r * 1.03, 3.2, r * 1.03)), col, { emissive: 0.7, specular: 0.3 });
+          this._lit(ring, M.mul(M.T(ob.x, 0.06, ob.z), M.S(r + 0.45, 4.0, r + 0.45)), col, { emissive: 0.75 });
+          this._lit(sphere, M.mul(M.T(ob.x, h + 0.16, ob.z), M.S(r * 0.42, r * 0.42, r * 0.42)), col, { emissive: 1.0 });
+        }
+      }
     }
 
     _drawCarBody(car, time) {
@@ -735,7 +786,7 @@
       gl.uniform3f(loc.uFogColor, 0.045, 0.035, 0.11);
       gl.uniform1f(loc.uFogDensity, 0.00024);
 
-      this._drawArena(scene.time);
+      this._drawArena(scene);
 
       const cars = scene.cars;
       for (let i = 0; i < cars.length; i++) {

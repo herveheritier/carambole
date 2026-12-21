@@ -38,6 +38,50 @@
   };
   const TIER_LABELS = { low: 'Performance', medium: 'Équilibré', high: 'Qualité' };
 
+  function ringPosts(radius, count, offset, r, colors) {
+    const list = [];
+    for (let i = 0; i < count; i++) {
+      const a = offset + i * TAU / count;
+      list.push({ shape: 'circle', x: Math.sin(a) * radius, z: Math.cos(a) * radius, r: r, color: colors[i % colors.length] });
+    }
+    return list;
+  }
+
+  const ACCENT_PINK = [1.0, 0.3, 0.6];
+  const ACCENT_CYAN = [0.16, 0.82, 1.0];
+  const ACCENT_AMBER = [1.0, 0.75, 0.25];
+  const ACCENT_VIOLET = [0.66, 0.43, 1.0];
+
+  // Terrains : obstacles en cercle (shape 'circle', rayon r) ou en bloc (shape 'box', demi-tailles hw et hd).
+  const ARENAS = {
+    classic: {
+      name: 'Arène classique',
+      note: 'L’arène ronde d’origine : aucune cachette, que des carambolages.',
+      obstacles: []
+    },
+    bumpers: {
+      name: 'Parc à obstacles',
+      note: 'Un pilier central, six tampons et six bornes : slalomez entre les obstacles pour surprendre vos rivaux.',
+      obstacles: [{ shape: 'circle', x: 0, z: 0, r: 3.0, kind: 'island', color: ACCENT_PINK }]
+        .concat(ringPosts(10.0, 6, 0, 1.2, [ACCENT_AMBER, ACCENT_VIOLET]))
+        .concat(ringPosts(18.2, 6, Math.PI / 6, 1.0, [ACCENT_CYAN, ACCENT_PINK]))
+    },
+    ring: {
+      name: 'L’anneau',
+      note: 'Une grande île occupe le centre : le circuit fait le tour et les dépassements se jouent à l’extérieur.',
+      obstacles: [{ shape: 'circle', x: 0, z: 0, r: 7.9, kind: 'island', color: ACCENT_VIOLET }]
+        .concat(ringPosts(17.6, 4, Math.PI / 4, 0.95, [ACCENT_CYAN, ACCENT_AMBER]))
+    },
+    eight: {
+      name: 'Double anneau',
+      note: 'Deux îles côte à côte forment un circuit en huit : croisements, sens inverses et belles frayeurs.',
+      obstacles: [
+        { shape: 'circle', x: -9, z: 0, r: 4.8, kind: 'island', color: ACCENT_CYAN },
+        { shape: 'circle', x: 9, z: 0, r: 4.8, kind: 'island', color: ACCENT_AMBER }
+      ]
+    }
+  };
+
   const CAR_DEFS = [
     { name: 'VOUS', color: [0.16, 0.86, 1.0], isPlayer: true, turnRate: 2.55, playerBias: 1, aggression: 1, wobblePhase: 0 },
     { name: 'MISS FLASH', color: [1.0, 0.25, 0.56], turnRate: 2.6, playerBias: 1.4, aggression: 0.95, wobblePhase: 0.4 },
@@ -92,6 +136,7 @@
         error: $('webgl-error'),
         qualityNote: $('quality-note'),
         deviceNote: $('device-note'),
+        arenaNote: $('arena-note'),
         countdown: $('countdown'),
         hurtFlash: $('hurt-flash'),
         muteBtn: $('mute-btn'),
@@ -192,10 +237,17 @@
       this.adaptTimer = 0;
       this.frameEma = 1 / 60;
 
+      // Terrain choisi dans le menu (mémorisé avec les réglages graphiques).
+      this.arenaRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="arena"]'));
+      this.arenaId = this.loadArenaId();
+      this.arena = ARENAS[this.arenaId];
+      this.obstacles = this.arena.obstacles;
+
       this.buildLeaderboard();
       this.bindUI();
       this.bindInput();
       this.applyQuality();
+      this.syncArenaUI();
 
       this.resetRound();
       this.state = 'menu';
@@ -369,8 +421,39 @@
 
     saveQualityMode() {
       try {
-        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode }));
+        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId }));
       } catch (err) { /* stockage indisponible */ }
+    }
+
+    loadArenaId() {
+      try {
+        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          if (data && ARENAS[data.arena]) return data.arena;
+        }
+      } catch (err) { /* stockage indisponible */ }
+      return 'classic';
+    }
+
+    syncArenaUI() {
+      const radios = this.arenaRadios;
+      for (let i = 0; i < radios.length; i++) {
+        radios[i].checked = radios[i].value === this.arenaId;
+      }
+      if (this.dom.arenaNote) this.dom.arenaNote.textContent = this.arena.note;
+    }
+
+    setArenaId(id) {
+      if (!ARENAS[id] || id === this.arenaId) return;
+      this.arenaId = id;
+      this.arena = ARENAS[id];
+      this.obstacles = this.arena.obstacles;
+      this.saveQualityMode();
+      this.syncArenaUI();
+      this.audio.resume();
+      this.audio.click();
+      if (this.state === 'menu') this.resetRound();
     }
 
     applyQuality() {
@@ -488,6 +571,14 @@
         })(this.qualityRadios[i]);
       }
 
+      for (let i = 0; i < this.arenaRadios.length; i++) {
+        (function (radio) {
+          radio.addEventListener('change', function () {
+            if (radio.checked) self.setArenaId(radio.value);
+          });
+        })(this.arenaRadios[i]);
+      }
+
       this.canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
       this.canvas.addEventListener('webglcontextlost', function (e) {
         e.preventDefault();
@@ -541,9 +632,13 @@
     onKeyDown(e) {
       const c = e.code;
       const isStartKey = c === 'Enter' || c === 'NumpadEnter' || c === 'Space';
+      const target = e.target;
+      const tag = target && target.tagName ? target.tagName : '';
+      const onControl = tag === 'INPUT' || tag === 'BUTTON' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'A';
 
       // Démarrage / rejouer depuis les écrans de menu et de résultats.
-      if (isStartKey && !this.settingsOpen && (this.state === 'menu' || this.state === 'ended')) {
+      // On laisse les radios et boutons focalisés réagir normalement à Entrée et Espace.
+      if (isStartKey && !onControl && !this.settingsOpen && (this.state === 'menu' || this.state === 'ended')) {
         e.preventDefault();
         if (!e.repeat) this.startRound();
         return;
@@ -944,7 +1039,9 @@
         camera: this.camera,
         cars: this.cars,
         player: this.player,
-        particles: this.particles
+        particles: this.particles,
+        arena: this.arenaId,
+        obstacles: this.obstacles
       });
 
       global.requestAnimationFrame(this.frame);
@@ -1115,10 +1212,7 @@
         car.aiRest -= dt;
         let wdx = car.aiWanderX - car.x, wdz = car.aiWanderZ - car.z;
         if (Math.hypot(wdx, wdz) < 2.6) {
-          const wa = Math.random() * TAU;
-          const wr = 5 + Math.random() * 11;
-          car.aiWanderX = Math.sin(wa) * wr;
-          car.aiWanderZ = Math.cos(wa) * wr;
+          this.pickWander(car);
           wdx = car.aiWanderX - car.x;
           wdz = car.aiWanderZ - car.z;
         }
@@ -1146,6 +1240,35 @@
         const vx = dx / dist * (1 - weight) + Math.sin(toCenter) * weight;
         const vz = dz / dist * (1 - weight) + Math.cos(toCenter) * weight;
         desired = Math.atan2(vx, vz);
+      }
+
+      // Éviter les obstacles : on dévie vers le côté libre.
+      const obstacles = this.obstacles;
+      if (obstacles.length) {
+        const dvx = Math.sin(desired), dvz = Math.cos(desired);
+        const speedNow = Math.hypot(car.vx, car.vz);
+        let ax = 0, az = 0;
+        for (let i = 0; i < obstacles.length; i++) {
+          const ob = obstacles[i];
+          const cr = ob.shape === 'box' ? Math.hypot(ob.hw, ob.hd) : ob.r;
+          const toX = ob.x - car.x, toZ = ob.z - car.z;
+          const od = Math.hypot(toX, toZ) || 0.001;
+          const clear = cr + CAR_RADIUS + 1.1;
+          const reach = clear + 3.4 + speedNow * 0.3;
+          if (od > reach) continue;
+          const ux = toX / od, uz = toZ / od;
+          const facing = ux * dvx + uz * dvz;
+          if (facing < -0.15) continue;
+          const near = M.clamp((reach - od) / (reach - clear), 0, 1);
+          const weight = near * (0.35 + facing);
+          if (weight <= 0) continue;
+          let cross = dvx * uz - dvz * ux;
+          if (Math.abs(cross) < 0.08) cross += (car.id % 2 ? 0.08 : -0.08);
+          const side = cross > 0 ? -1 : 1;
+          ax += side * -dvz * weight * 1.9;
+          az += side * dvx * weight * 1.9;
+        }
+        if (ax !== 0 || az !== 0) desired = Math.atan2(dvx + ax, dvz + az);
       }
 
       const diff = M.wrapAngle(desired - car.angle);
@@ -1248,6 +1371,7 @@
       }
 
       for (let i = 0; i < cars.length; i++) {
+        this.resolveObstacles(cars[i], now);
         this.clampWall(cars[i], now);
       }
     }
@@ -1284,10 +1408,7 @@
       // Les IA marquent une courte pause après une charge pour ne pas s'acharner.
       if (!attacker.isPlayer && attacker.aiRest <= 0.15) {
         attacker.aiRest = 1.3 + Math.random() * 0.9;
-        const wa = Math.random() * TAU;
-        const wr = 5 + Math.random() * 11;
-        attacker.aiWanderX = Math.sin(wa) * wr;
-        attacker.aiWanderZ = Math.cos(wa) * wr;
+        this.pickWander(attacker);
         attacker.target = -1;
         attacker.aiThink = 0;
       }
@@ -1355,6 +1476,110 @@
           if (distP < 18) this.audio.crash((1 - distP / 18) * Math.min(0.4, 0.1 + vn * 0.015));
         }
       }
+    }
+
+    /* ---------------- Obstacles ---------------- */
+
+    resolveObstacles(car, now) {
+      const obstacles = this.obstacles;
+      for (let i = 0; i < obstacles.length; i++) {
+        const ob = obstacles[i];
+        let nx, nz, pen;
+
+        if (ob.shape === 'box') {
+          const cx = M.clamp(car.x, ob.x - ob.hw, ob.x + ob.hw);
+          const cz = M.clamp(car.z, ob.z - ob.hd, ob.z + ob.hd);
+          const dx = car.x - cx, dz = car.z - cz;
+          const d = Math.hypot(dx, dz);
+          if (d >= CAR_RADIUS) continue;
+          if (d > 0.0001) {
+            nx = dx / d;
+            nz = dz / d;
+            pen = CAR_RADIUS - d;
+          } else {
+            // Centre de la voiture dans le bloc : sortir par la face la plus proche.
+            const left = car.x - (ob.x - ob.hw), right = (ob.x + ob.hw) - car.x;
+            const back = car.z - (ob.z - ob.hd), front = (ob.z + ob.hd) - car.z;
+            const minSide = Math.min(left, right, back, front);
+            if (minSide === left) { nx = -1; nz = 0; pen = left + CAR_RADIUS; }
+            else if (minSide === right) { nx = 1; nz = 0; pen = right + CAR_RADIUS; }
+            else if (minSide === back) { nx = 0; nz = -1; pen = back + CAR_RADIUS; }
+            else { nx = 0; nz = 1; pen = front + CAR_RADIUS; }
+          }
+        } else {
+          const dx = car.x - ob.x, dz = car.z - ob.z;
+          const d = Math.hypot(dx, dz);
+          const minDist = ob.r + CAR_RADIUS;
+          if (d >= minDist) continue;
+          if (d > 0.0001) {
+            nx = dx / d;
+            nz = dz / d;
+          } else {
+            const r = Math.hypot(car.x, car.z);
+            if (r > 0.01) { nx = car.x / r; nz = car.z / r; }
+            else { nx = 1; nz = 0; }
+          }
+          pen = minDist - d;
+        }
+
+        car.x += nx * pen;
+        car.z += nz * pen;
+
+        const vn = car.vx * nx + car.vz * nz;
+        if (vn >= 0) continue;
+
+        car.vx -= (1 + 0.78) * vn * nx;
+        car.vz -= (1 + 0.78) * vn * nz;
+        const impact = -vn;
+        car.angularVel += (Math.random() - 0.5) * Math.min(1.8, impact * 0.25);
+
+        if (impact > 4 && now - car.lastWallHit > 0.25) {
+          car.lastWallHit = now;
+          const power = Math.min(1, impact / 16);
+          this.spawnSparks(car.x - nx * CAR_RADIUS * 0.9, 0.82, car.z - nz * CAR_RADIUS * 0.9,
+            Math.min(18, Math.round(3 + impact * 1.1)), power, ob.color || [0.3, 0.8, 1.0], nx, nz);
+          if (car.isPlayer) {
+            this.addShake(Math.min(0.5, 0.07 + impact * 0.025));
+            this.audio.crash(Math.min(0.6, 0.12 + impact * 0.03));
+          } else {
+            const distP = Math.hypot(car.x - this.player.x, car.z - this.player.z);
+            if (distP < 18) this.audio.crash((1 - distP / 18) * Math.min(0.4, 0.1 + impact * 0.015));
+          }
+        }
+      }
+    }
+
+    isFreeSpot(x, z, margin) {
+      if (Math.hypot(x, z) > WALL_LIMIT - margin) return false;
+      const obstacles = this.obstacles;
+      for (let i = 0; i < obstacles.length; i++) {
+        const ob = obstacles[i];
+        if (ob.shape === 'box') {
+          const dx = Math.max(Math.abs(x - ob.x) - ob.hw, 0);
+          const dz = Math.max(Math.abs(z - ob.z) - ob.hd, 0);
+          if (Math.hypot(dx, dz) < margin) return false;
+        } else if (Math.hypot(x - ob.x, z - ob.z) < ob.r + margin) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    pickWander(car) {
+      for (let i = 0; i < 10; i++) {
+        const a = Math.random() * TAU;
+        const r = 5 + Math.random() * 11;
+        const x = Math.sin(a) * r, z = Math.cos(a) * r;
+        if (this.isFreeSpot(x, z, 3.0)) {
+          car.aiWanderX = x;
+          car.aiWanderZ = z;
+          return;
+        }
+      }
+      // Repli : le point de départ de la voiture est toujours libre.
+      const sa = -Math.PI / 2 + car.id * TAU / this.cars.length;
+      car.aiWanderX = Math.sin(sa) * START_RADIUS;
+      car.aiWanderZ = Math.cos(sa) * START_RADIUS;
     }
 
     /* ---------------- Particules ---------------- */

@@ -744,6 +744,91 @@ kbd.wide {
   line-height: 1.5;
 }
 
+.arena-group {
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.arena-group legend {
+  margin: 0 auto 9px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.arena-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.arena-option {
+  position: relative;
+  display: block;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.arena-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.arena-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #d8daf5;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-align: center;
+  text-transform: uppercase;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.arena-option:hover .arena-box {
+  border-color: rgba(46, 230, 255, 0.45);
+  transform: translateY(-1px);
+}
+
+.arena-option input:checked + .arena-box {
+  border-color: var(--cyan);
+  background: rgba(46, 230, 255, 0.14);
+  color: #9bf6ff;
+  box-shadow: 0 0 0 1px rgba(46, 230, 255, 0.35), 0 8px 22px rgba(46, 230, 255, 0.16);
+}
+
+.arena-option input:focus-visible + .arena-box {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.arena-note {
+  margin: 10px auto 20px;
+  max-width: 36em;
+  min-height: 2.9em;
+  color: #c1c4e3;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
 .small-card {
   width: min(640px, 100%);
   text-align: center;
@@ -1327,6 +1412,25 @@ kbd.wide {
     font-size: 0.68rem;
   }
 
+  .arena-options {
+    gap: 6px;
+  }
+
+  .arena-box {
+    min-height: 34px;
+    padding: 6px 12px;
+    font-size: 0.7rem;
+  }
+
+  .arena-note {
+    margin: 8px auto 14px;
+    font-size: 0.74rem;
+  }
+
+  .menu-info {
+    margin: 14px 0;
+  }
+
   .score-panel {
     min-width: 76px;
     padding-left: 9px;
@@ -1391,8 +1495,7 @@ kbd.wide {
   }
 
   .tagline {
-    margin-top: 8px;
-    font-size: 0.9rem;
+    display: none;
   }
 
   .menu-info {
@@ -1425,9 +1528,44 @@ kbd.wide {
     display: none;
   }
 
+  .arena-group legend {
+    margin-bottom: 5px;
+    font-size: 0.6rem;
+  }
+
+  .arena-options {
+    gap: 6px;
+  }
+
+  .arena-box {
+    min-height: 30px;
+    padding: 5px 12px;
+    font-size: 0.68rem;
+  }
+
+  .arena-note {
+    margin: 6px auto 10px;
+    min-height: 0;
+    font-size: 0.7rem;
+    line-height: 1.35;
+  }
+
+  .menu-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 10px;
+  }
+
   #play-btn {
+    width: auto;
     min-height: 44px;
+    padding: 10px 24px;
     font-size: 0.88rem;
+  }
+
+  #settings-btn {
+    min-height: 44px;
   }
 
   .settings-card {
@@ -1521,6 +1659,7 @@ kbd.wide {
   }
 
   .btn,
+  .arena-box,
   .round-btn,
   .lb-row,
   .controls-hint,

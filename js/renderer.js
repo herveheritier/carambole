@@ -322,6 +322,17 @@
       this.viewProj = null;
       this.camPos = [0, 10, 0];
 
+      // Réglages de qualité modifiables à chaud depuis l'écran Paramètres.
+      this.quality = {
+        dprCap: 2,
+        scale: 1,
+        shadows: true,
+        halos: true,
+        beams: 6,
+        particles: 1,
+        decor: true
+      };
+
       this.sky = this._makeProgram(VERT_SKY, FRAG_SKY, [
         ['aPos', 0]
       ], ['uTime', 'uAspect']);
@@ -361,6 +372,18 @@
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
       gl.clearColor(0.02, 0.02, 0.08, 1);
+    }
+
+    setQuality(opts) {
+      const q = this.quality;
+      const o = opts || {};
+      if (o.dprCap !== undefined) q.dprCap = o.dprCap;
+      if (o.scale !== undefined) q.scale = o.scale;
+      if (o.shadows !== undefined) q.shadows = !!o.shadows;
+      if (o.halos !== undefined) q.halos = !!o.halos;
+      if (o.beams !== undefined) q.beams = o.beams;
+      if (o.particles !== undefined) q.particles = o.particles;
+      if (o.decor !== undefined) q.decor = !!o.decor;
     }
 
     _compile(type, source) {
@@ -421,7 +444,8 @@
 
     _resize() {
       const canvas = this.canvas;
-      const dpr = Math.min(global.devicePixelRatio || 1, 2);
+      const q = this.quality;
+      const dpr = Math.max(0.5, Math.min((global.devicePixelRatio || 1) * q.scale, q.dprCap, 2));
       const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
       const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -482,15 +506,17 @@
       this._lit(meshes.wall, M.mul(M.T(0, 0.75, 0), M.S(24, 1.5, 24)), [0.075, 0.065, 0.17], { emissive: 0.22, specular: 0.18 });
 
       // Panneaux décoratifs sur la paroi.
-      const panelCount = 20;
-      for (let i = 0; i < panelCount; i++) {
-        const a = (i + 0.5) / panelCount * TAU;
-        const bright = i % 5 === 0;
-        const tint = bright
-          ? ACCENTS[(i / 5) % ACCENTS.length]
-          : (i % 2 ? [0.13, 0.085, 0.25] : [0.09, 0.07, 0.2]);
-        const local = M.mul(M.T(Math.sin(a) * 23.86, 0.82, Math.cos(a) * 23.86), M.mul(M.RY(a), M.S(5.7, 0.76, 0.16)));
-        this._lit(box, local, tint, { emissive: bright ? 0.55 : 0.12, specular: bright ? 0.35 : 0.15 });
+      if (this.quality.decor) {
+        const panelCount = 20;
+        for (let i = 0; i < panelCount; i++) {
+          const a = (i + 0.5) / panelCount * TAU;
+          const bright = i % 5 === 0;
+          const tint = bright
+            ? ACCENTS[(i / 5) % ACCENTS.length]
+            : (i % 2 ? [0.13, 0.085, 0.25] : [0.09, 0.07, 0.2]);
+          const local = M.mul(M.T(Math.sin(a) * 23.86, 0.82, Math.cos(a) * 23.86), M.mul(M.RY(a), M.S(5.7, 0.76, 0.16)));
+          this._lit(box, local, tint, { emissive: bright ? 0.55 : 0.12, specular: bright ? 0.35 : 0.15 });
+        }
       }
 
       // Bourrelet néon et liseré du bas.
@@ -498,7 +524,7 @@
       this._lit(ring, M.mul(M.T(0, 0.34, 0), M.S(23.93, 4.2, 23.93)), [0.15, 0.82, 1.0], { emissive: 1.0 });
 
       // Lampes autour de l'arène.
-      const lampCount = 12;
+      const lampCount = this.quality.decor ? 12 : 6;
       for (let i = 0; i < lampCount; i++) {
         const a = (i + 0.5) / lampCount * TAU;
         const x = Math.sin(a) * 29.2;
@@ -605,10 +631,12 @@
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
 
       // Halo coloré sous chaque voiture.
-      for (let i = 0; i < cars.length; i++) {
-        const car = cars[i];
-        const model = M.mul(M.T(car.x, 0.09, car.z), M.mul(M.RY(car.angle), M.S(1.26, 0.65, 1.5)));
-        this._lit(this.meshes.torus, model, car.color, { emissive: 1, alpha: car.boosting ? 0.5 : 0.28 });
+      if (this.quality.halos) {
+        for (let i = 0; i < cars.length; i++) {
+          const car = cars[i];
+          const model = M.mul(M.T(car.x, 0.09, car.z), M.mul(M.RY(car.angle), M.S(1.26, 0.65, 1.5)));
+          this._lit(this.meshes.torus, model, car.color, { emissive: 1, alpha: car.boosting ? 0.5 : 0.28 });
+        }
       }
 
       // Anneau repère autour du joueur.
@@ -619,8 +647,10 @@
       }
 
       // Faisceaux des lampes.
+      const q = this.quality;
       const lampCount = 12;
-      for (let i = 0; i < lampCount; i += 2) {
+      const beamStep = q.decor ? (q.beams >= 6 ? 2 : q.beams >= 3 ? 4 : 0) : 0;
+      for (let i = 0; i < lampCount && beamStep > 0; i += beamStep) {
         const a = (i + 0.5) / lampCount * TAU;
         const col = LAMP_COLORS[i % LAMP_COLORS.length];
         const tilt = 0.32 + 0.05 * Math.sin(scene.time * 0.45 + i);
@@ -634,7 +664,7 @@
       if (!particles || particles.length === 0) return;
       const gl = this.gl;
       const data = this.fxData;
-      const cap = this.fxCapacity;
+      const cap = Math.max(80, Math.floor(this.fxCapacity * this.quality.particles));
       let n = 0;
       for (let i = 0; i < particles.length && n < cap; i++) {
         const p = particles[i];
@@ -715,7 +745,7 @@
       // Ombres et halos transparents.
       gl.enable(gl.BLEND);
       gl.depthMask(false);
-      this._drawShadows(cars);
+      if (this.quality.shadows) this._drawShadows(cars);
       this._drawAdditive(scene);
 
       // Particules lumineuses.

@@ -32,6 +32,15 @@ Sur téléphone et tablette, des boutons tactiles apparaissent en bas de l’éc
 - Un choc contre la paroi ne rapporte rien : il faut viser les autres voitures.
 - Le classement final départage les six pilotes.
 
+## Paramètres graphiques
+
+Le bouton **Paramètres** du menu principal ouvre un écran pour équilibrer performance et qualité :
+
+- **Automatique** : le jeu estime la puissance de la machine (cœurs, mémoire, mobile) et ajuste la résolution en direct selon la fluidité mesurée.
+- **Performance**, **Équilibré**, **Qualité** : profils fixes qui changent la résolution de rendu, les ombres, les halos, les faisceaux lumineux, les panneaux décoratifs et le nombre de particules.
+
+Le choix est enregistré dans le navigateur (`localStorage`) et s’applique immédiatement. `Échap` referme l’écran.
+
 ## Technique
 
 - `index.html` : structure de la page et interface (HUD, menus, commandes tactiles).

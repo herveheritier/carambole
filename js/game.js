@@ -24,6 +24,20 @@
   const SCORE_MIN_CLOSING = 3.4;
   const IMPACT_COOLDOWN = 0.45;
 
+  const QUALITY_STORAGE_KEY = 'carambole.settings.v1';
+  const QUALITY_PROFILES = {
+    low: { dprCap: 1, scale: 0.7, shadows: false, halos: true, beams: 0, particles: 0.35, decor: false },
+    medium: { dprCap: 1.5, scale: 1, shadows: true, halos: true, beams: 3, particles: 0.7, decor: true },
+    high: { dprCap: 2, scale: 1.25, shadows: true, halos: true, beams: 6, particles: 1, decor: true }
+  };
+  const QUALITY_NOTES = {
+    auto: 'Le jeu choisit tout seul le réglage selon la puissance de votre machine, puis ajuste la finesse d’image en direct pour garder un rythme fluide.',
+    low: 'Résolution réduite, sans ombres ni faisceaux lumineux. À choisir si le jeu manque de fluidité.',
+    medium: 'Bon équilibre : résolution normale, ombres et quelques faisceaux lumineux.',
+    high: 'Image plus fine, toutes les ombres, les halos et les faisceaux lumineux.'
+  };
+  const TIER_LABELS = { low: 'Performance', medium: 'Équilibré', high: 'Qualité' };
+
   const CAR_DEFS = [
     { name: 'VOUS', color: [0.16, 0.86, 1.0], isPlayer: true, turnRate: 2.55, playerBias: 1, aggression: 1, wobblePhase: 0 },
     { name: 'MISS FLASH', color: [1.0, 0.25, 0.56], turnRate: 2.6, playerBias: 1.4, aggression: 0.95, wobblePhase: 0.4 },
@@ -72,9 +86,12 @@
       this.dom = {
         hud: $('hud'),
         menu: $('menu'),
+        settings: $('settings'),
         pause: $('pause'),
         results: $('results'),
         error: $('webgl-error'),
+        qualityNote: $('quality-note'),
+        deviceNote: $('device-note'),
         countdown: $('countdown'),
         hurtFlash: $('hurt-flash'),
         muteBtn: $('mute-btn'),
@@ -97,6 +114,7 @@
       };
       this.overlays = {
         menu: this.dom.menu,
+        settings: this.dom.settings,
         pause: this.dom.pause,
         results: this.dom.results,
         error: this.dom.error
@@ -161,9 +179,23 @@
       this.muted = false;
       this.hurtFlashTimer = 0;
 
+      // Qualité graphique : mode automatique ou profil imposé, mémorisé localement.
+      this.settingsOpen = false;
+      this.qualityRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="quality"]'));
+      const nav = global.navigator || {};
+      this.hardwareCores = nav.hardwareConcurrency || 0;
+      this.hardwareMemory = nav.deviceMemory || 0;
+      this.detectedTier = this.detectTier();
+      this.qualityMode = this.loadQualityMode();
+      this.activeTier = this.detectedTier;
+      this.autoScale = 1;
+      this.adaptTimer = 0;
+      this.frameEma = 1 / 60;
+
       this.buildLeaderboard();
       this.bindUI();
       this.bindInput();
+      this.applyQuality();
 
       this.resetRound();
       this.state = 'menu';
@@ -305,6 +337,131 @@
       }
     }
 
+    /* ---------------- Qualité graphique ---------------- */
+
+    detectTier() {
+      const nav = global.navigator || {};
+      const cores = this.hardwareCores || 4;
+      const mem = this.hardwareMemory || (cores >= 8 ? 8 : 4);
+      const ua = nav.userAgent || '';
+      const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+      let points = 0;
+      if (cores >= 8) points += 2;
+      else if (cores >= 4) points += 1;
+      if (mem >= 8) points += 2;
+      else if (mem >= 4) points += 1;
+      if (mobile) points -= 1;
+      if (points >= 3) return 'high';
+      if (points >= 1) return 'medium';
+      return 'low';
+    }
+
+    loadQualityMode() {
+      try {
+        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          if (data && (data.quality === 'auto' || QUALITY_PROFILES[data.quality])) return data.quality;
+        }
+      } catch (err) { /* stockage indisponible */ }
+      return 'auto';
+    }
+
+    saveQualityMode() {
+      try {
+        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode }));
+      } catch (err) { /* stockage indisponible */ }
+    }
+
+    applyQuality() {
+      const tier = this.qualityMode === 'auto' ? this.detectedTier : this.qualityMode;
+      const base = QUALITY_PROFILES[tier] || QUALITY_PROFILES.medium;
+      this.activeTier = tier;
+      this.renderer.setQuality({
+        dprCap: base.dprCap,
+        scale: base.scale * (this.qualityMode === 'auto' ? this.autoScale : 1),
+        shadows: base.shadows,
+        halos: base.halos,
+        beams: base.beams,
+        particles: base.particles,
+        decor: base.decor
+      });
+      this.syncQualityUI();
+    }
+
+    syncQualityUI() {
+      const radios = this.qualityRadios;
+      for (let i = 0; i < radios.length; i++) {
+        radios[i].checked = radios[i].value === this.qualityMode;
+      }
+      this.dom.qualityNote.textContent = QUALITY_NOTES[this.qualityMode] || QUALITY_NOTES.auto;
+
+      const parts = [];
+      if (this.hardwareCores) parts.push(this.hardwareCores + ' cœurs');
+      if (this.hardwareMemory) parts.push(this.hardwareMemory + ' Go de mémoire');
+      let device = 'Machine détectée : ' + TIER_LABELS[this.detectedTier];
+      if (parts.length) device += ' (' + parts.join(', ') + ')';
+      if (this.qualityMode === 'auto') {
+        device += ' · résolution auto : ' + Math.round(this.autoScale * 100) + ' %';
+      }
+      this.dom.deviceNote.textContent = device + '.';
+    }
+
+    setQualityMode(mode) {
+      if (mode !== 'auto' && !QUALITY_PROFILES[mode]) return;
+      if (mode === this.qualityMode) return;
+      this.qualityMode = mode;
+      this.autoScale = 1;
+      this.adaptTimer = 0;
+      this.frameEma = 1 / 60;
+      this.saveQualityMode();
+      this.applyQuality();
+      this.audio.resume();
+      this.audio.click();
+    }
+
+    trackPerformance(dt) {
+      if (dt <= 0 || this.state === 'paused' || document.hidden) return;
+      this.frameEma += (dt - this.frameEma) * 0.08;
+      if (this.qualityMode !== 'auto') return;
+      this.adaptTimer += dt;
+      if (this.adaptTimer < 1.4) return;
+      this.adaptTimer = 0;
+      const fps = 1 / this.frameEma;
+      let next = this.autoScale;
+      if (fps < 42) next = Math.max(0.55, this.autoScale - 0.12);
+      else if (fps > 57) next = Math.min(1.05, this.autoScale + 0.06);
+      if (Math.abs(next - this.autoScale) > 0.01) {
+        this.autoScale = next;
+        this.applyQuality();
+      }
+    }
+
+    openSettings() {
+      if (this.state !== 'menu' || this.settingsOpen) return;
+      this.settingsOpen = true;
+      this.clearInputs();
+      this.audio.resume();
+      this.audio.click();
+      this.syncQualityUI();
+      this.showOverlay('settings');
+      for (let i = 0; i < this.qualityRadios.length; i++) {
+        if (this.qualityRadios[i].checked) {
+          try { this.qualityRadios[i].focus({ preventScroll: true }); } catch (err) { this.qualityRadios[i].focus(); }
+          break;
+        }
+      }
+    }
+
+    closeSettings() {
+      if (!this.settingsOpen) return;
+      this.settingsOpen = false;
+      this.audio.click();
+      this.showOverlay('menu');
+      const btn = $('settings-btn');
+      if (btn) btn.focus();
+    }
+
     /* ---------------- Événements ---------------- */
 
     bindUI() {
@@ -320,6 +477,16 @@
       on('again-btn', this.startRound);
       on('menu-btn', this.goToMenu);
       on('mute-btn', this.toggleMute);
+      on('settings-btn', this.openSettings);
+      on('settings-back-btn', this.closeSettings);
+
+      for (let i = 0; i < this.qualityRadios.length; i++) {
+        (function (radio) {
+          radio.addEventListener('change', function () {
+            if (radio.checked) self.setQualityMode(radio.value);
+          });
+        })(this.qualityRadios[i]);
+      }
 
       this.canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
       this.canvas.addEventListener('webglcontextlost', function (e) {
@@ -376,7 +543,7 @@
       const isStartKey = c === 'Enter' || c === 'NumpadEnter' || c === 'Space';
 
       // Démarrage / rejouer depuis les écrans de menu et de résultats.
-      if (isStartKey && (this.state === 'menu' || this.state === 'ended')) {
+      if (isStartKey && !this.settingsOpen && (this.state === 'menu' || this.state === 'ended')) {
         e.preventDefault();
         if (!e.repeat) this.startRound();
         return;
@@ -394,7 +561,8 @@
       if (c === 'KeyP' || c === 'Escape') {
         e.preventDefault();
         if (!e.repeat) {
-          if (this.state === 'playing') this.pauseGame();
+          if (this.settingsOpen) this.closeSettings();
+          else if (this.state === 'playing') this.pauseGame();
           else if (this.state === 'paused') this.resumeGame();
         }
         return;
@@ -544,6 +712,7 @@
     }
 
     startRound() {
+      this.settingsOpen = false;
       this.audio.resume();
       this.audio.click();
       this.audio.startEngine();
@@ -743,6 +912,7 @@
       if (dt > 0.1) dt = 0.1;
 
       this.time += dt;
+      this.trackPerformance(dt);
 
       if (this.state === 'countdown') {
         this.updateCountdown(dt);

@@ -61,7 +61,7 @@
         <div class="menu-info">
           <div class="info-block">
             <h2>Le but</h2>
-            <p>Percutez vos rivaux lance lancée pour marquer des points. Plus le choc est fort, plus le score grimpe. Le turbo se recharge avec le temps et avec chaque charge réussie.</p>
+            <p>Percutez vos rivaux lancé pour marquer des points. Plus le choc est fort, plus le score grimpe. Le turbo se recharge avec le temps et avec chaque charge réussie.</p>
           </div>
           <div class="info-block">
             <h2>Les commandes</h2>
@@ -74,8 +74,60 @@
           </div>
         </div>
 
-        <button id="play-btn" class="btn btn-primary" type="button">Entrer dans l’arène <span aria-hidden="true">▶</span></button>
+        <div class="menu-actions">
+          <button id="play-btn" class="btn btn-primary" type="button">Entrer dans l’arène <span aria-hidden="true">▶</span></button>
+          <button id="settings-btn" class="btn btn-ghost" type="button">Paramètres <span aria-hidden="true">⚙</span></button>
+        </div>
         <p class="menu-foot">Entrée pour démarrer · Sur mobile, utilisez les boutons à l’écran</p>
+      </div>
+    </section>
+
+    <section id="settings" class="overlay hidden" aria-labelledby="settings-title">
+      <div class="settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <p class="eyebrow">Affichage et performance</p>
+        <h2 id="settings-title">Paramètres</h2>
+        <p class="card-text">Choisissez l’équilibre entre la fluidité et la qualité des graphismes. Le réglage s’applique tout de suite et reste mémorisé.</p>
+
+        <fieldset class="quality-group">
+          <legend>Qualité graphique</legend>
+          <div class="quality-options">
+            <label class="quality-option">
+              <input type="radio" name="quality" value="auto" checked>
+              <span class="quality-box">
+                <span class="quality-name">Automatique</span>
+                <span class="quality-desc">Le jeu choisit selon la puissance de votre machine et s’adapte en direct.</span>
+              </span>
+            </label>
+            <label class="quality-option">
+              <input type="radio" name="quality" value="low">
+              <span class="quality-box">
+                <span class="quality-name">Performance</span>
+                <span class="quality-desc">Résolution réduite, sans ombres ni faisceaux. Pour les petites machines.</span>
+              </span>
+            </label>
+            <label class="quality-option">
+              <input type="radio" name="quality" value="medium">
+              <span class="quality-box">
+                <span class="quality-name">Équilibré</span>
+                <span class="quality-desc">Bon compromis : résolution normale, ombres et quelques faisceaux.</span>
+              </span>
+            </label>
+            <label class="quality-option">
+              <input type="radio" name="quality" value="high">
+              <span class="quality-box">
+                <span class="quality-name">Qualité</span>
+                <span class="quality-desc">Image plus fine, toutes les ombres, les halos et les faisceaux.</span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
+        <p id="quality-note" class="quality-note" aria-live="polite"></p>
+        <p id="device-note" class="device-note"></p>
+
+        <div class="button-row">
+          <button id="settings-back-btn" class="btn btn-ghost" type="button">Retour au menu</button>
+        </div>
       </div>
     </section>
 

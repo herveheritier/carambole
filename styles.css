@@ -393,6 +393,56 @@ kbd.wide {
   animation: urgentPulse 0.7s ease-in-out infinite;
 }
 
+.stats-hud {
+  position: absolute;
+  top: 200px;
+  left: max(16px, calc((100vw - 1000px) / 2 + 12px));
+  min-width: 132px;
+  padding: 9px 14px 10px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+}
+
+.stats-hud.no-race {
+  top: 112px;
+}
+
+.stat-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.stat-row + .stat-row {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.stat-row strong {
+  margin-left: auto;
+  font-family: var(--display);
+  font-size: 1.45rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  color: #fff;
+  text-shadow: 0 0 16px rgba(46, 230, 255, 0.3);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-unit {
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
 .controls-hint {
   position: absolute;
   left: 50%;
@@ -1434,6 +1484,26 @@ kbd.wide {
 
   .race-gate {
     font-size: 0.62rem;
+  }
+
+  .stats-hud {
+    top: 168px;
+    left: 8px;
+    min-width: 104px;
+    padding: 7px 10px 8px;
+    border-radius: 14px;
+  }
+
+  .stats-hud.no-race {
+    top: 92px;
+  }
+
+  .stat-row strong {
+    font-size: 1.15rem;
+  }
+
+  .stat-unit {
+    font-size: 0.58rem;
   }
 
   .leaderboard-title {

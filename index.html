@@ -40,6 +40,18 @@
         <span id="race-gate" class="race-gate">Porte 1/8</span>
       </aside>
 
+      <aside id="stats-hud" class="stats-hud" aria-label="Vitesse et images par seconde">
+        <div class="stat-row">
+          <span class="hud-label">Vitesse</span>
+          <strong id="speed-value">0</strong>
+          <span class="stat-unit">km/h</span>
+        </div>
+        <div class="stat-row">
+          <span class="hud-label">FPS</span>
+          <strong id="fps-value">60</strong>
+        </div>
+      </aside>
+
       <aside class="leaderboard" aria-label="Classement de la manche">
         <div class="leaderboard-title">Classement</div>
         <ol id="leaderboard-list"></ol>
@@ -113,6 +125,10 @@
             <label class="arena-option">
               <input type="radio" name="arena" value="mountains">
               <span class="arena-box">Montagnes russes</span>
+            </label>
+            <label class="arena-option">
+              <input type="radio" name="arena" value="giantmountains">
+              <span class="arena-box">Montagnes géantes</span>
             </label>
           </div>
         </fieldset>

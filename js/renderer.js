@@ -543,6 +543,7 @@
       if (tc) {
         list.push(tc.kerbA, tc.kerbB, tc.dash, tc.start);
         if (tc.skirt) list.push(tc.skirt);
+        if (tc.tunnelWall) list.push(tc.tunnelWall, tc.tunnelRoof, tc.tunnelLight);
       }
       for (let i = 0; i < list.length; i++) {
         const mesh = list[i];
@@ -744,6 +745,33 @@
       const pts = track.pts;
       const elevated = !!track.elevated;
 
+      // Rayon de courbure par point : dans un virage plus serré que la demi-largeur,
+      // le bord intérieur se replierait sur lui-même. On limite donc l'écart latéral
+      // de ce côté pour garder des triangles sans chevauchement.
+      const latLim = [];
+      for (let i = 0; i < n; i++) {
+        const a = pts[(i - 4 + n) % n], b = pts[i], c = pts[(i + 4) % n];
+        const abx = b.x - a.x, abz = b.z - a.z, bcx = c.x - b.x, bcz = c.z - b.z;
+        const cax = a.x - c.x, caz = a.z - c.z;
+        const area2 = Math.abs(abx * bcz - abz * bcx);
+        const R = area2 > 1e-9
+          ? Math.hypot(abx, abz) * Math.hypot(bcx, bcz) * Math.hypot(cax, caz) / (2 * area2)
+          : Infinity;
+        const room = Math.max(0, R - 1);
+        const centrePositif = abx * bcz - abz * bcx >= 0;
+        latLim.push(centrePositif ? [room, Infinity] : [Infinity, room]);
+        b.ri = i;
+      }
+      // Position décalée latéralement, écart limité du côté intérieur du virage.
+      function off(f, lateral) {
+        if (f.ri !== undefined) {
+          const lim = latLim[f.ri];
+          if (lateral > 0 && lateral > lim[0]) lateral = lim[0];
+          else if (lateral < 0 && -lateral > lim[1]) lateral = -lim[1];
+        }
+        return [f.x + f.nx * lateral, f.z + f.nz * lateral];
+      }
+
       function frameAt(s) {
         let u = s / track.step;
         u = ((u % n) + n) % n;
@@ -756,22 +784,49 @@
       }
       function push(builder, f0, f1, la, lb, yOff) {
         const y0 = (f0.y || 0) + yOff, y1 = (f1.y || 0) + yOff;
-        const a0 = [f0.x + f0.nx * la, y0, f0.z + f0.nz * la, 0, 1, 0];
-        const b0 = [f0.x + f0.nx * lb, y0, f0.z + f0.nz * lb, 0, 1, 0];
-        const a1 = [f1.x + f1.nx * la, y1, f1.z + f1.nz * la, 0, 1, 0];
-        const b1 = [f1.x + f1.nx * lb, y1, f1.z + f1.nz * lb, 0, 1, 0];
+        const p0a = off(f0, la), p0b = off(f0, lb);
+        const p1a = off(f1, la), p1b = off(f1, lb);
+        const a0 = [p0a[0], y0, p0a[1], 0, 1, 0];
+        const b0 = [p0b[0], y0, p0b[1], 0, 1, 0];
+        const a1 = [p1a[0], y1, p1a[1], 0, 1, 0];
+        const b1 = [p1b[0], y1, p1b[1], 0, 1, 0];
         builder.quad(a0, b0, b1, a1);
       }
       // Mur latéral du tablier : du bord de la piste jusqu'au sol.
-      function wall(builder, f0, f1, lateral, sign) {
-        const x0 = f0.x + f0.nx * lateral, z0 = f0.z + f0.nz * lateral;
-        const x1 = f1.x + f1.nx * lateral, z1 = f1.z + f1.nz * lateral;
+      // Avec une profondeur (depth), le mur s'arrête sous le tablier : c'est le cas
+      // de la partie de piste qui sert de pont au-dessus du tunnel.
+      function wall(builder, f0, f1, lateral, sign, depth) {
+        const e0 = off(f0, lateral), e1 = off(f1, lateral);
+        const x0 = e0[0], z0 = e0[1];
+        const x1 = e1[0], z1 = e1[1];
         const y0 = (f0.y || 0) + 0.05, y1 = (f1.y || 0) + 0.05;
+        const b0 = depth === undefined ? -0.02 : (f0.y || 0) - depth;
+        const b1 = depth === undefined ? -0.02 : (f1.y || 0) - depth;
         const nx = f0.nx * sign, nz = f0.nz * sign;
         builder.quad(
-          [x0, y0, z0, nx, 0, nz], [x0, -0.02, z0, nx, 0, nz],
-          [x1, -0.02, z1, nx, 0, nz], [x1, y1, z1, nx, 0, nz]
+          [x0, y0, z0, nx, 0, nz], [x0, b0, z0, nx, 0, nz],
+          [x1, b1, z1, nx, 0, nz], [x1, y1, z1, nx, 0, nz]
         );
+      }
+      // Petit bloc aligné sur les axes, pour les portiques du tunnel.
+      function addBox(b, cx, cy, cz, sx, sy, sz) {
+        const x0 = cx - sx * 0.5, x1 = cx + sx * 0.5, y0 = cy - sy * 0.5, y1 = cy + sy * 0.5, z0 = cz - sz * 0.5, z1 = cz + sz * 0.5;
+        b.quad([x1, y0, z0, 1, 0, 0], [x1, y1, z0, 1, 0, 0], [x1, y1, z1, 1, 0, 0], [x1, y0, z1, 1, 0, 0]);
+        b.quad([x0, y0, z1, -1, 0, 0], [x0, y1, z1, -1, 0, 0], [x0, y1, z0, -1, 0, 0], [x0, y0, z0, -1, 0, 0]);
+        b.quad([x0, y1, z0, 0, 1, 0], [x0, y1, z1, 0, 1, 0], [x1, y1, z1, 0, 1, 0], [x1, y1, z0, 0, 1, 0]);
+        b.quad([x0, y0, z1, 0, -1, 0], [x0, y0, z0, 0, -1, 0], [x1, y0, z0, 0, -1, 0], [x1, y0, z1, 0, -1, 0]);
+        b.quad([x0, y0, z1, 0, 0, 1], [x1, y0, z1, 0, 0, 1], [x1, y1, z1, 0, 0, 1], [x0, y1, z1, 0, 0, 1]);
+        b.quad([x1, y0, z0, 0, 0, -1], [x0, y0, z0, 0, 0, -1], [x0, y1, z0, 0, 0, -1], [x1, y1, z0, 0, 0, -1]);
+      }
+      // Portique lumineux à l'entrée ou à la sortie du tunnel.
+      function portal(b, f, roofY) {
+        const L = half + 0.75;
+        const top = roofY + 0.12;
+        const base = (f.y || 0) - 0.1;
+        const ep = off(f, L), eq = off(f, -L);
+        addBox(b, ep[0], (base + top) * 0.5, ep[1], 0.5, top - base, 0.5);
+        addBox(b, eq[0], (base + top) * 0.5, eq[1], 0.5, top - base, 0.5);
+        addBox(b, f.x, top + 0.12, f.z, 2 * L + 0.5, 0.42, 0.58);
       }
 
       const surface = new MeshBuilder();
@@ -780,6 +835,9 @@
       const dash = new MeshBuilder();
       const start = new MeshBuilder();
       const skirt = elevated ? new MeshBuilder() : null;
+      const tunnelWall = new MeshBuilder();
+      const tunnelRoof = new MeshBuilder();
+      const tunnelLight = new MeshBuilder();
       for (let i = 0; i < n; i += step) {
         const f0 = pts[i], f1 = pts[(i + step) % n];
         const seg = i / step;
@@ -789,9 +847,60 @@
         push(kb, f0, f1, -(half + 0.75), -(half - 0.35), 0.05);
         if (seg % 5 === 0) push(dash, f0, f1, -0.085, 0.085, 0.045);
         if (skirt) {
-          wall(skirt, f0, f1, half + 0.75, 1);
-          wall(skirt, f0, f1, -(half + 0.75), -1);
+          if (f0.bridge || f1.bridge) {
+            wall(skirt, f0, f1, half + 0.75, 1, 0.55);
+            wall(skirt, f0, f1, -(half + 0.75), -1, 0.55);
+          } else {
+            wall(skirt, f0, f1, half + 0.75, 1);
+            wall(skirt, f0, f1, -(half + 0.75), -1);
+          }
         }
+        if (f0.tunnel && f1.tunnel) {
+          const L = half + 0.75;
+          const y0 = (f0.y || 0) + 0.02, y1 = (f1.y || 0) + 0.02;
+          const r0 = f0.roofY, r1 = f1.roofY;
+          // Murs latéraux du tunnel, du sol jusqu'au plafond, normales vers l'intérieur.
+          for (let sgn = -1; sgn <= 1; sgn += 2) {
+            const lat = L * sgn;
+            const nx = -f0.nx * sgn, nz = -f0.nz * sgn;
+            const ea = off(f0, lat), eb = off(f1, lat);
+            const ax = ea[0], az = ea[1];
+            const bx = eb[0], bz = eb[1];
+            tunnelWall.quad(
+              [ax, y0, az, nx, 0, nz], [bx, y1, bz, nx, 0, nz],
+              [bx, r1, bz, nx, 0, nz], [ax, r0, az, nx, 0, nz]
+            );
+          }
+          // Plafond du tunnel, face tournée vers le bas.
+          const rp0 = off(f0, L), rq0 = off(f0, -L), rp1 = off(f1, L), rq1 = off(f1, -L);
+          const a0 = [rp0[0], r0, rp0[1], 0, -1, 0];
+          const b0 = [rq0[0], r0, rq0[1], 0, -1, 0];
+          const a1 = [rp1[0], r1, rp1[1], 0, -1, 0];
+          const b1 = [rq1[0], r1, rq1[1], 0, -1, 0];
+          tunnelRoof.quad(a0, b0, b1, a1);
+          // Bandeaux lumineux au plafond, un segment sur deux.
+          if (seg % 2 === 0) {
+            const lw = 1.3, ly0 = r0 - 0.07, ly1 = r1 - 0.07;
+            const ec0 = off(f0, lw), ed0 = off(f0, -lw), ec1 = off(f1, lw), ed1 = off(f1, -lw);
+            const c0x = ec0[0], c0z = ec0[1];
+            const d0x = ed0[0], d0z = ed0[1];
+            const c1x = ec1[0], c1z = ec1[1];
+            const d1x = ed1[0], d1z = ed1[1];
+            tunnelLight.quad(
+              [c0x, ly0, c0z, 0, -1, 0], [d0x, ly0, d0z, 0, -1, 0],
+              [d1x, ly1, d1z, 0, -1, 0], [c1x, ly1, c1z, 0, -1, 0]
+            );
+          }
+        }
+      }
+      // Portiques aux deux entrées du tunnel.
+      for (let i = 0; i < n; i += step) {
+        const cur = pts[i];
+        if (!cur.tunnel) continue;
+        const prev = pts[(i - step + n) % n];
+        const next = pts[(i + step) % n];
+        if (!prev.tunnel) portal(tunnelLight, cur, cur.roofY);
+        if (!next.tunnel) portal(tunnelLight, cur, cur.roofY);
       }
       // Ligne de départ en damier, sur deux rangs et douze colonnes.
       const cols = 12;
@@ -811,7 +920,10 @@
         kerbB: this._makeMesh(kerbB.data),
         dash: this._makeMesh(dash.data),
         start: this._makeMesh(start.data),
-        skirt: skirt && skirt.data.length ? this._makeMesh(skirt.data) : null
+        skirt: skirt && skirt.data.length ? this._makeMesh(skirt.data) : null,
+        tunnelWall: tunnelWall.data.length ? this._makeMesh(tunnelWall.data) : null,
+        tunnelRoof: tunnelRoof.data.length ? this._makeMesh(tunnelRoof.data) : null,
+        tunnelLight: tunnelLight.data.length ? this._makeMesh(tunnelLight.data) : null
       };
       if (this.quality.wireframe) this._ensureWireLines();
       return this.trackCache;
@@ -821,6 +933,11 @@
       const m = this._trackMeshes(track);
       const id = M.T(0, 0, 0);
       if (m.skirt) this._lit(m.skirt, id, [0.06, 0.065, 0.15], { emissive: 0.18, specular: 0.15 });
+      if (m.tunnelWall) {
+        this._lit(m.tunnelWall, id, [0.075, 0.07, 0.17], { emissive: 0.3, specular: 0.1 });
+        this._lit(m.tunnelRoof, id, [0.05, 0.055, 0.14], { emissive: 0.2, specular: 0.1 });
+        this._lit(m.tunnelLight, id, [0.35, 0.9, 1.0], { emissive: 1.0 });
+      }
       this._lit(m.surface, id, [0.085, 0.09, 0.17], { emissive: 0.22, specular: 0.2 });
       this._lit(m.kerbA, id, [1.0, 0.3, 0.62], { emissive: 0.7, specular: 0.2 });
       this._lit(m.kerbB, id, [0.25, 0.9, 1.0], { emissive: 0.7, specular: 0.2 });

@@ -95,14 +95,14 @@
       if (!this.engine || !this.ctx) return;
       const now = this.ctx.currentTime;
       const e = this.engine;
-      const sp = Math.max(0, Math.min(Math.abs(speed), 24));
-      const freq = 44 + sp * 5.6 + (boosting ? 26 : 0);
+      const sp = Math.max(0, Math.min(Math.abs(speed), 48));
+      const freq = 44 + sp * 2.8 + (boosting ? 26 : 0);
       const volume = active
-        ? 0.026 + Math.min(sp, 20) / 20 * 0.034 + Math.abs(throttle) * 0.012 + (boosting ? 0.018 : 0)
+        ? 0.026 + Math.min(sp, 40) / 40 * 0.034 + Math.abs(throttle) * 0.012 + (boosting ? 0.018 : 0)
         : 0;
       e.osc1.frequency.setTargetAtTime(freq, now, 0.06);
       e.osc2.frequency.setTargetAtTime(freq * 0.5, now, 0.06);
-      e.filter.frequency.setTargetAtTime(260 + sp * 42 + (boosting ? 260 : 0), now, 0.08);
+      e.filter.frequency.setTargetAtTime(260 + sp * 21 + (boosting ? 260 : 0), now, 0.08);
       e.gain.gain.setTargetAtTime(volume, now, active ? 0.07 : 0.04);
     }
 

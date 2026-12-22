@@ -11,17 +11,17 @@
   const CAR_RADIUS = 1.25;
   const MIN_PAIR_DIST = CAR_RADIUS * 2;
 
-  const MAX_SPEED = 15;
-  const MAX_BOOST_SPEED = 21;
+  const MAX_SPEED = 30;
+  const MAX_BOOST_SPEED = 42;
   // Mode simulation : l'accélérateur progressif dépasse la vitesse normale.
-  const SIM_MAX_SPEED = 24;
+  const SIM_MAX_SPEED = 48;
   const SIM_RISE = 1.1;
   const SIM_FALL = 2.6;
-  const MAX_REVERSE = 7;
-  const ACCEL = 23;
-  const BOOST_ACCEL = 36;
-  const BRAKE = 30;
-  const REVERSE_ACCEL = 13;
+  const MAX_REVERSE = 14;
+  const ACCEL = 46;
+  const BOOST_ACCEL = 72;
+  const BRAKE = 60;
+  const REVERSE_ACCEL = 26;
   const BOOST_DRAIN = 0.4;
   const BOOST_REGEN = 0.065;
   const MAX_PARTICLES = 1800;
@@ -166,6 +166,42 @@
           [-80, 26, 6.4], [-68, 48, 8.6], [-48, 62, 5.2], [-26, 74, 2.0], [-6, 82, 1.6]
         ]
       }
+    },
+    giantmountains: {
+      name: 'Montagnes géantes',
+      note: 'Le nouveau plus grand circuit : plus de 1 000 m de piste dans une arène de 140 m, avec encore plus de montées, de descentes et de bosses (jusqu’à plus de 12 m de haut) et un tracé très sinueux. La piste passe sous elle-même dans un tunnel, sous un pont. Trente-deux portes, 35 points par porte et 200 points par tour.',
+      bound: 140,
+      obstacles: [
+        { shape: 'circle', x: 52, z: 32, r: 5, kind: 'island', color: ACCENT_CYAN },
+        { shape: 'circle', x: -16, z: 42, r: 9, kind: 'island', color: ACCENT_PINK },
+        { shape: 'circle', x: 4, z: -64, r: 7, kind: 'island', color: ACCENT_AMBER },
+        { shape: 'circle', x: -2, z: -12, r: 4, kind: 'island', color: ACCENT_VIOLET },
+        { shape: 'circle', x: -68, z: 30, r: 8, kind: 'island', color: ACCENT_CYAN },
+        { shape: 'circle', x: 34, z: -62, r: 6, kind: 'island', color: ACCENT_VIOLET },
+        { shape: 'circle', x: 0, z: 70, r: 8, kind: 'island', color: ACCENT_AMBER },
+        { shape: 'circle', x: -60, z: 68, r: 7, kind: 'island', color: ACCENT_PINK }
+      ],
+      race: {
+        gates: 32, halfSpan: 8.5, points: 35, lapBonus: 200,
+        // Points de contrôle [x, z, hauteur] : montées, descentes et bosses.
+        // Le pont (autour de z = 8, x de 40 à 0, à environ 11 m) passe au-dessus du tunnel
+        // de la ligne droite nord-sud (x = 20, hauteur 0).
+        path: [
+          [14, 96, 0.6], [-8, 99, 2.4], [-30, 93, 5.6], [-52, 98, 2.4], [-74, 93, 6.4],
+          [-90, 86, 3.4],
+          [-98, 66, 9.7], [-89, 38, 8.3], [-99, 12, 5.0], [-90, -14, 7.8], [-100, -40, 3.1],
+          [-90, -64, 7.6], [-82, -86, 7.9],
+          [-58, -93, 12.5], [-34, -86, 7.3], [-8, -96, 8.4], [18, -88, 7.2], [44, -96, 11.7],
+          [70, -88, 7.0], [83, -89, 4.5], [93, -84, 4.9], [97, -72, 8.1],
+          [93, -50, 10.8], [99, -26, 6.6], [94, -8, 9.6], [87, 0, 11.2],
+          [78, 4, 10.6], [62, 10, 11.8], [40, 6, 11.4], [20, 10, 11.2], [0, 6, 11.6],
+          [-22, 10, 10.8], [-40, 2, 8.4],
+          [-54, -12, 5.7], [-50, -34, 3.4], [-30, -48, 1.6], [-6, -46, 0.7], [10, -36, 0.4],
+          [20, -22, 0.2], [20, -8, 0.0], [20, 4, 0.0], [20, 16, 0.0], [20, 28, 0.3],
+          [30, 42, 2.0], [50, 50, 5.5], [62, 64, 3.9], [56, 82, 2.8], [38, 93, 4.8],
+          [22, 94, 2.0]
+        ]
+      }
     }
   };
 
@@ -223,13 +259,42 @@
       pts[i].nx = -tz; pts[i].nz = tx;
       pts[i].slope = (b.y - a.y) / (2 * step);
     }
+    // Croisement : là où la piste passe au-dessus d'elle-même, la partie basse devient
+    // un tunnel (plafond posé sous le tablier du haut) et la partie haute un pont dont
+    // les murs latéraux s'arrêtent à l'épaisseur du tablier.
+    const half = race.halfSpan;
+    const slab = 0.55;
+    const tunnelClear = half - 1;
+    const bridgeClear = half * 2 + 2;
+    for (let i = 0; i < count; i++) {
+      const a = pts[i];
+      let hasHigher = false, hasLower = false, roof = Infinity;
+      for (let j = 0; j < count; j++) {
+        const dij = Math.abs(j - i);
+        if (Math.min(dij, count - dij) < 40) continue;
+        const b = pts[j];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > bridgeClear * bridgeClear) continue;
+        if (b.y - a.y > 2.5) {
+          hasHigher = true;
+          if (d2 < tunnelClear * tunnelClear && b.y < roof) roof = b.y;
+        } else if (a.y - b.y > 2.5) {
+          hasLower = true;
+        }
+      }
+      if (roof < Infinity) { a.tunnel = true; a.roofY = roof - slab; }
+      if (hasLower) a.bridge = true;
+    }
     return { halfSpan: race.halfSpan, length: length, step: step, count: count, pts: pts, elevated: elevated, heightMax: heightMax };
   }
 
   // Point du tracé le plus proche d'une position : point, distance, abscisse curviligne, tangente et normale.
-  function nearestOnTrack(track, x, z) {
+  // Une hauteur de référence (yRef) évite de confondre le pont et le tunnel quand la piste se croise.
+  function nearestOnTrack(track, x, z, yRef) {
     const pts = track.pts;
     const n = track.count;
+    const useY = typeof yRef === 'number';
     let best = Infinity, bi = 0, bt = 0, bx = 0, bz = 0;
     for (let i = 0; i < n; i++) {
       const a = pts[i], b = pts[(i + 1) % n];
@@ -239,15 +304,21 @@
       t = t < 0 ? 0 : (t > 1 ? 1 : t);
       const qx = a.x + dx * t, qz = a.z + dz * t;
       const d2 = (x - qx) * (x - qx) + (z - qz) * (z - qz);
-      if (d2 < best) {
-        best = d2; bi = i; bt = t; bx = qx; bz = qz;
+      let score = d2;
+      if (useY) {
+        const dy = a.y + (b.y - a.y) * t - yRef;
+        score += dy * dy;
+      }
+      if (score < best) {
+        best = score; bi = i; bt = t; bx = qx; bz = qz;
       }
     }
+    const bestDist = Math.sqrt((x - bx) * (x - bx) + (z - bz) * (z - bz));
     const a = pts[bi], b = pts[(bi + 1) % n];
     const tx = a.tx + (b.tx - a.tx) * bt, tz = a.tz + (b.tz - a.tz) * bt;
     const tl = Math.hypot(tx, tz) || 1;
     return {
-      x: bx, z: bz, dist: Math.sqrt(best), s: (bi + bt) * track.step,
+      x: bx, z: bz, dist: bestDist, s: (bi + bt) * track.step,
       y: a.y + (b.y - a.y) * bt, slope: a.slope + (b.slope - a.slope) * bt,
       tx: tx / tl, tz: tz / tl, nx: -tz / tl, nz: tx / tl
     };
@@ -409,6 +480,9 @@
         raceHud: $('race-hud'),
         raceLap: $('race-lap'),
         raceGate: $('race-gate'),
+        statsHud: $('stats-hud'),
+        speedValue: $('speed-value'),
+        fpsValue: $('fps-value'),
         countdown: $('countdown'),
         hurtFlash: $('hurt-flash'),
         muteBtn: $('mute-btn'),
@@ -1396,6 +1470,10 @@
       this.lastScoreShown = -1;
       this.lastTimerShown = '';
       this.lastBoostShown = -1;
+      this.lastSpeedShown = '';
+      this.lastFpsShown = '';
+      if (this.dom.speedValue) this.dom.speedValue.textContent = '0';
+      if (this.dom.fpsValue) this.dom.fpsValue.textContent = '60';
       this.dom.scoreValue.textContent = '0';
       this.dom.timerValue.textContent = '1:30';
       this.dom.timerPanel.classList.remove('urgent');
@@ -1404,6 +1482,9 @@
       this.dom.boostPanel.classList.remove('active', 'empty');
       this.lastRaceLap = '';
       this.lastRaceGate = '';
+      if (this.dom.statsHud) {
+        this.dom.statsHud.classList.toggle('no-race', !this.race);
+      }
       if (this.dom.raceHud) {
         this.dom.raceHud.classList.toggle('hidden', !this.race);
         this.dom.raceHud.classList.remove('wrong');
@@ -2043,7 +2124,7 @@
       }
 
       const track = this.track;
-      const near = nearestOnTrack(track, car.x, car.z);
+      const near = nearestOnTrack(track, car.x, car.z, car.y);
       const speed = Math.hypot(car.vx, car.vz);
 
       // Virage prévu : visée plus courte et pied levé dans les virages serrés.
@@ -2116,7 +2197,8 @@
       if (mlen < 0.002) return;
       for (let i = 0; i < gates.length; i++) {
         const g = gates[i];
-        if (Math.hypot(g.x - px, g.z - pz) > g.reach + mlen) continue;
+                  if (Math.hypot(g.x - px, g.z - pz) > g.reach + mlen) continue;
+        if (Math.abs((car.y || 0) - (g.y || 0)) > 2.5) continue;
         if (segmentHit(px, pz, car.x, car.z, g.ax, g.az, g.bx, g.bz) < 0) continue;
         if (mx * g.tx + mz * g.tz > 0) this.passGate(car, g);
         else this.wrongWayGate(car);
@@ -2159,7 +2241,7 @@
       const speed = Math.hypot(p.vx, p.vz);
       let tx, tz;
       if (this.track) {
-        const near = nearestOnTrack(this.track, p.x, p.z);
+        const near = nearestOnTrack(this.track, p.x, p.z, p.y);
         tx = near.tx;
         tz = near.tz;
       } else {
@@ -2192,6 +2274,8 @@
       for (let i = 0; i < cars.length; i++) {
         for (let j = i + 1; j < cars.length; j++) {
           const a = cars[i], b = cars[j];
+          // Une voiture sur le pont ne percute pas une voiture dans le tunnel.
+          if (Math.abs((a.y || 0) - (b.y || 0)) > 2.5) continue;
           let dx = b.x - a.x, dz = b.z - a.z;
           let d2 = dx * dx + dz * dz;
           if (d2 >= MIN_PAIR_DIST * MIN_PAIR_DIST) continue;
@@ -2352,7 +2436,7 @@
     // Tracé de karting : les bordures de piste (à halfSpan du centre) retiennent les voitures.
     clampTrack(car, now) {
       const track = this.track;
-      const near = nearestOnTrack(track, car.x, car.z);
+      const near = nearestOnTrack(track, car.x, car.z, car.y);
       car.y = near.y;
       car.pitch = -Math.atan(near.slope || 0);
       const limit = track.halfSpan - 0.95;
@@ -2390,6 +2474,9 @@
       const obstacles = this.obstacles;
       for (let i = 0; i < obstacles.length; i++) {
         const ob = obstacles[i];
+        // Sur une piste en hauteur, les obstacles du sol ne gênent pas les voitures.
+        const obTop = (ob.h || (ob.shape === 'box' ? 1.4 : 1.15)) + 1.4;
+        if ((car.y || 0) > obTop) continue;
         let nx, nz, pen;
 
         if (ob.shape === 'box') {
@@ -2750,6 +2837,17 @@
       }
       this.dom.boostPanel.classList.toggle('active', p.boosting);
       this.dom.boostPanel.classList.toggle('empty', p.boostLocked || p.boost < 0.05);
+
+      const speedText = String(Math.round(Math.hypot(p.vx, p.vz) * 3.6));
+      if (speedText !== this.lastSpeedShown) {
+        this.dom.speedValue.textContent = speedText;
+        this.lastSpeedShown = speedText;
+      }
+      const fpsText = String(Math.max(0, Math.round(1 / this.frameEma)));
+      if (fpsText !== this.lastFpsShown) {
+        this.dom.fpsValue.textContent = fpsText;
+        this.lastFpsShown = fpsText;
+      }
 
       if (this.race && this.dom.raceHud) {
         const wrong = p.wrongT > 0.9;

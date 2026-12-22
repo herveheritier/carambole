@@ -913,6 +913,10 @@ kbd.wide {
   min-width: 0;
 }
 
+.quality-group + .quality-group {
+  margin-top: 18px;
+}
+
 .quality-group legend {
   margin: 0 auto 10px;
   padding: 0;

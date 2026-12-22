@@ -85,6 +85,8 @@ Le choix est enregistré dans le navigateur (`localStorage`) et s’applique imm
 
 Sur mobile, l’option **Affichage horizontal** fait que la caméra compense l’inclinaison de l’appareil quand vous tournez avec le gyroscope : le décor reste droit et la vue ne change pas. La position au début de la manche sert de point neutre. Le choix reste mémorisé.
 
+L’option **Mode simulation** rend l’accélérateur progressif pour le joueur : plus vous l’enfoncez (gâchette de la manette) ou plus vous le maintenez (clavier, bouton tactile), plus le niveau monte et plus la vitesse maximale augmente. Le niveau met environ trois secondes à atteindre son maximum et redescend vite quand vous relâchez. À fond, la vitesse dépasse la vitesse normale (24 au lieu de 15) et le turbo l’augmente encore. Les adversaires gardent leur conduite habituelle. Le choix reste mémorisé.
+
 ## Technique
 
 - `index.html` : structure de la page et interface (HUD, menus, commandes tactiles).

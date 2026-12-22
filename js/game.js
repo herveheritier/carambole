@@ -13,6 +13,10 @@
 
   const MAX_SPEED = 15;
   const MAX_BOOST_SPEED = 21;
+  // Mode simulation : l'accélérateur progressif dépasse la vitesse normale.
+  const SIM_MAX_SPEED = 24;
+  const SIM_RISE = 1.1;
+  const SIM_FALL = 2.6;
   const MAX_REVERSE = 7;
   const ACCEL = 23;
   const BOOST_ACCEL = 36;
@@ -398,6 +402,7 @@
         qualityNote: $('quality-note'),
         deviceNote: $('device-note'),
         horizontalView: $('horizontal-view'),
+        simulation: $('simulation-mode'),
         arenaNote: $('arena-note'),
         raceHud: $('race-hud'),
         raceLap: $('race-lap'),
@@ -453,7 +458,7 @@
           aggression: def.aggression,
           wobblePhase: def.wobblePhase,
           wobbleFreq: 1.7 + i * 0.23,
-          x: 0, z: 0, y: 0, pitch: 0, px: 0, pz: 0, vx: 0, vz: 0, angle: 0, angularVel: 0, steer: 0,
+          x: 0, z: 0, y: 0, pitch: 0, px: 0, pz: 0, vx: 0, vz: 0, angle: 0, angularVel: 0, steer: 0, simLevel: 0,
           boost: 0.55, boostLocked: false, boosting: false, wasBoosting: false, flameAcc: 0,
           stun: 0, score: 0, hits: 0, bestHit: 0,
           input: playerInput(),
@@ -515,6 +520,7 @@
       this.detectedTier = this.detectTier();
       this.qualityMode = this.loadQualityMode();
       this.horizontalView = this.loadHorizontalView();
+      this.simulation = this.loadSimulation();
       this.activeTier = this.detectedTier;
       this.autoScale = 1;
       this.adaptTimer = 0;
@@ -538,6 +544,7 @@
       this.bindInput();
       this.applyQuality();
       this.applyHorizontalView();
+      this.applySimulation();
       this.syncArenaUI();
 
       this.resetRound();
@@ -712,7 +719,7 @@
 
     saveQualityMode() {
       try {
-        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, horizontalView: this.horizontalView }));
+        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, horizontalView: this.horizontalView, simulation: this.simulation }));
       } catch (err) { /* stockage indisponible */ }
     }
 
@@ -740,6 +747,31 @@
     // La caméra compense le roulis de l'appareil pour garder toujours la même vue.
     applyHorizontalView() {
       if (this.dom.horizontalView) this.dom.horizontalView.checked = !!this.horizontalView;
+    }
+
+    loadSimulation() {
+      try {
+        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          return !!(data && data.simulation);
+        }
+      } catch (err) { /* stockage indisponible */ }
+      return false;
+    }
+
+    setSimulation(on) {
+      on = !!on;
+      if (on === this.simulation) return;
+      this.simulation = on;
+      this.saveQualityMode();
+      this.applySimulation();
+      this.audio.resume();
+      this.audio.click();
+    }
+
+    applySimulation() {
+      if (this.dom.simulation) this.dom.simulation.checked = !!this.simulation;
     }
 
     loadArenaId() {
@@ -906,6 +938,12 @@
       if (this.dom.horizontalView) {
         this.dom.horizontalView.addEventListener('change', function () {
           self.setHorizontalView(self.dom.horizontalView.checked);
+        });
+      }
+
+      if (this.dom.simulation) {
+        this.dom.simulation.addEventListener('change', function () {
+          self.setSimulation(self.dom.simulation.checked);
         });
       }
 
@@ -1314,6 +1352,7 @@
         car.boostLocked = false;
         car.boosting = false;
         car.wasBoosting = false;
+        car.simLevel = 0;
         car.flameAcc = 0;
         car.stun = 0;
         car.score = 0;
@@ -1670,6 +1709,16 @@
       const throttle = M.clamp(input.throttle, -1, 1);
       const steerIn = M.clamp(input.steer, -1, 1);
 
+      // Mode simulation : l'accélérateur du joueur monte par paliers progressifs.
+      // Plus il est enfoncé (ou maintenu), plus le niveau et la vitesse grimpent.
+      const simMode = this.simulation && car.isPlayer;
+      if (simMode) {
+        const target = throttle > 0 ? throttle : 0;
+        const rate = target > car.simLevel ? SIM_RISE * Math.max(target, 0.3) : SIM_FALL;
+        car.simLevel += (target - car.simLevel) * (1 - Math.exp(-rate * dt));
+        if (car.simLevel < 0.001) car.simLevel = 0;
+      }
+
       // Turbo : réserve limitée, verrouillée quand elle est vide.
       if (!input.boost) car.boostLocked = false;
       if (car.boostLocked && car.boost > 0.3) car.boostLocked = false;
@@ -1712,9 +1761,13 @@
       vf = car.vx * fx + car.vz * fz;
       let vr = car.vx * rx + car.vz * rz;
 
-      const maxForward = car.boosting ? MAX_BOOST_SPEED : MAX_SPEED;
+      const simLevel = simMode ? car.simLevel : 0;
+      const simMax = MAX_SPEED + (SIM_MAX_SPEED - MAX_SPEED) * simLevel;
+      const maxForward = car.boosting
+        ? Math.max(MAX_BOOST_SPEED, simMax + 3 * simLevel)
+        : (simMode ? simMax : MAX_SPEED);
       if (throttle > 0.02) {
-        const accel = (car.boosting ? BOOST_ACCEL : ACCEL) * throttle * (car.stun > 0 ? 0.85 : 1);
+        const accel = (car.boosting ? BOOST_ACCEL : ACCEL) * throttle * (car.stun > 0 ? 0.85 : 1) * (simMode ? 0.75 + 0.5 * simLevel : 1);
         if (vf < maxForward) vf = Math.min(maxForward, vf + accel * dt);
       } else if (throttle < -0.02) {
         if (vf > 1.2) {

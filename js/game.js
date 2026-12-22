@@ -136,6 +136,30 @@
           [-13.5, -42], [-33, -47.5], [-50.5, -40.5], [-56, -23.5], [-51.5, -6], [-38.5, 0.5], [-32, 13.5], [-37.5, 27.5], [-29, 40.5], [-18, 47.5]
         ]
       }
+    },
+    mountains: {
+      name: 'Montagnes russes',
+      note: 'Le plus grand circuit du jeu : plus de 540 m de piste dans une arène de 96 m, avec de longues montées jusqu’à près de 9 m, des descentes rapides et des bosses. Vingt-quatre portes, 30 points par porte et 150 points par tour.',
+      bound: 96,
+      obstacles: [
+        { shape: 'circle', x: 0, z: 0, r: 16, kind: 'island', color: ACCENT_VIOLET },
+        { shape: 'circle', x: -2, z: 34, r: 7, kind: 'island', color: ACCENT_AMBER },
+        { shape: 'circle', x: 2, z: 48, r: 6, kind: 'island', color: ACCENT_PINK },
+        { shape: 'circle', x: 34, z: 14, r: 6, kind: 'island', color: ACCENT_CYAN },
+        { shape: 'circle', x: -38, z: 16, r: 7, kind: 'island', color: ACCENT_PINK },
+        { shape: 'circle', x: 30, z: -26, r: 6, kind: 'island', color: ACCENT_AMBER },
+        { shape: 'circle', x: -32, z: -30, r: 8, kind: 'island', color: ACCENT_CYAN },
+        { shape: 'circle', x: 0, z: -48, r: 8, kind: 'island', color: ACCENT_VIOLET }
+      ],
+      race: {
+        gates: 24, halfSpan: 7.5, points: 30, lapBonus: 150,
+        // Points de contrôle [x, z, hauteur] : montées, descentes et bosses.
+        path: [
+          [8, 84, 0], [30, 82, 3], [50, 72, 6.2], [66, 56, 8.8], [76, 38, 7.5], [72, 18, 3.8], [62, 2, 1.0], [72, -16, 0.4], [80, -36, 2.5], [68, -54, 5.6],
+          [50, -70, 8.2], [30, -82, 6.2], [10, -84, 2.4], [-10, -84, 4.8], [-30, -80, 1.4], [-50, -70, 4.2], [-68, -54, 6.8], [-78, -36, 4.0], [-82, -16, 0.6], [-76, 4, 3.2],
+          [-80, 26, 6.4], [-68, 48, 8.6], [-48, 62, 5.2], [-26, 74, 2.0], [-6, 82, 1.6]
+        ]
+      }
     }
   };
 
@@ -145,7 +169,9 @@
     const t2 = t * t, t3 = t2 * t;
     const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
     const z = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
-    return [x, z];
+    const a0 = p0[2] || 0, a1 = p1[2] || 0, a2 = p2[2] || 0, a3 = p3[2] || 0;
+    const y = 0.5 * ((2 * a1) + (-a0 + a2) * t + (2 * a0 - 5 * a1 + 4 * a2 - a3) * t2 + (-a0 + 3 * a1 - 3 * a2 + a3) * t3);
+    return [x, z, Math.max(0, y)];
   }
 
   function buildPathTrack(race) {
@@ -153,6 +179,10 @@
     const n = ctrl.length;
     const sub = 24;
     const raw = [];
+    let elevated = false;
+    for (let i = 0; i < n; i++) {
+      if (ctrl[i][2] > 0.01) elevated = true;
+    }
     for (let i = 0; i < n; i++) {
       const p0 = ctrl[(i - 1 + n) % n], p1 = ctrl[i], p2 = ctrl[(i + 1) % n], p3 = ctrl[(i + 2) % n];
       for (let j = 0; j < sub; j++) raw.push(catmullRom(p0, p1, p2, p3, j / sub));
@@ -167,13 +197,16 @@
     const step = length / count;
     const pts = [];
     let k = 0;
+    let heightMax = 0;
     for (let i = 0; i < count; i++) {
       const s = i * step;
       while (k < cum.length - 2 && cum[k + 1] < s) k++;
       const seg = Math.max(1e-9, cum[k + 1] - cum[k]);
       const t = (s - cum[k]) / seg;
       const a = raw[k], b = raw[k + 1];
-      pts.push({ x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, tx: 0, tz: 0, nx: 0, nz: 0 });
+      const y = a[2] + (b[2] - a[2]) * t;
+      if (y > heightMax) heightMax = y;
+      pts.push({ x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, y: y, tx: 0, tz: 0, nx: 0, nz: 0, slope: 0 });
     }
     for (let i = 0; i < count; i++) {
       const a = pts[(i - 1 + count) % count], b = pts[(i + 1) % count];
@@ -182,8 +215,9 @@
       tx /= l; tz /= l;
       pts[i].tx = tx; pts[i].tz = tz;
       pts[i].nx = -tz; pts[i].nz = tx;
+      pts[i].slope = (b.y - a.y) / (2 * step);
     }
-    return { halfSpan: race.halfSpan, length: length, step: step, count: count, pts: pts };
+    return { halfSpan: race.halfSpan, length: length, step: step, count: count, pts: pts, elevated: elevated, heightMax: heightMax };
   }
 
   // Point du tracé le plus proche d'une position : point, distance, abscisse curviligne, tangente et normale.
@@ -208,6 +242,7 @@
     const tl = Math.hypot(tx, tz) || 1;
     return {
       x: bx, z: bz, dist: Math.sqrt(best), s: (bi + bt) * track.step,
+      y: a.y + (b.y - a.y) * bt, slope: a.slope + (b.slope - a.slope) * bt,
       tx: tx / tl, tz: tz / tl, nx: -tz / tl, nz: tx / tl
     };
   }
@@ -222,7 +257,11 @@
     const tx0 = a.tx + (b.tx - a.tx) * f, tz0 = a.tz + (b.tz - a.tz) * f;
     const tl = Math.hypot(tx0, tz0) || 1;
     const tx = tx0 / tl, tz = tz0 / tl;
-    return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, tx: tx, tz: tz, nx: -tz, nz: tx };
+    return {
+      x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f,
+      y: a.y + (b.y - a.y) * f, slope: a.slope + (b.slope - a.slope) * f,
+      tx: tx, tz: tz, nx: -tz, nz: tx
+    };
   }
 
   // Portes d'un circuit : segments que les voitures coupent dans le sens imposé (angle croissant).
@@ -245,6 +284,7 @@
           index: i,
           angle: Math.atan2(p.nx, p.nz),
           x: p.x,
+          y: p.y || 0,
           z: p.z,
           ax: p.x - p.nx * (half - inset),
           az: p.z - p.nz * (half - inset),
@@ -413,7 +453,7 @@
           aggression: def.aggression,
           wobblePhase: def.wobblePhase,
           wobbleFreq: 1.7 + i * 0.23,
-          x: 0, z: 0, vx: 0, vz: 0, angle: 0, angularVel: 0, steer: 0,
+          x: 0, z: 0, y: 0, pitch: 0, px: 0, pz: 0, vx: 0, vz: 0, angle: 0, angularVel: 0, steer: 0,
           boost: 0.55, boostLocked: false, boosting: false, wasBoosting: false, flameAcc: 0,
           stun: 0, score: 0, hits: 0, bestHit: 0,
           input: playerInput(),
@@ -1236,6 +1276,8 @@
             const q = trackPointAt(this.track, this.track.length - (3.4 + row * 3.5));
             car.x = q.x + q.nx * lane;
             car.z = q.z + q.nz * lane;
+            car.y = q.y || 0;
+            car.pitch = -Math.atan(q.slope || 0);
             car.angle = Math.atan2(q.tx, q.tz);
           } else {
             const a = -(0.17 + row * 0.19 + col * 0.04);
@@ -1244,16 +1286,21 @@
             const sx = Math.sin(a), cz = Math.cos(a);
             car.x = (rx + lane) * sx;
             car.z = (rz + lane) * cz;
+            car.y = 0;
+            car.pitch = 0;
             car.angle = Math.atan2(rx * Math.cos(a), -rz * Math.sin(a));
           }
         } else {
           const a = -Math.PI / 2 + i * TAU / this.cars.length;
           car.x = Math.sin(a) * this.startRadius;
           car.z = Math.cos(a) * this.startRadius;
+          car.y = 0;
+          car.pitch = 0;
           car.angle = Math.atan2(-car.x, -car.z);
         }
         car.px = car.x;
         car.pz = car.z;
+        if (!this.track) { car.y = 0; car.pitch = 0; }
         car.gateNext = 0;
         car.laps = 0;
         car.gatesPassed = 0;
@@ -1696,7 +1743,7 @@
 
     onBoostStart(car) {
       const fx = Math.sin(car.angle), fz = Math.cos(car.angle);
-      this.spawnSparks(car.x - fx * 1.25, 0.55, car.z - fz * 1.25, 10, 0.55, car.color, -fx, -fz);
+      this.spawnSparks(car.x - fx * 1.25, (car.y || 0) + 0.55, car.z - fz * 1.25, 10, 0.55, car.color, -fx, -fz);
       if (car.isPlayer) {
         this.audio.boost();
         this.addShake(0.16);
@@ -2040,7 +2087,7 @@
       if (car.isPlayer) {
         this.showToast(lap ? '+' + pts + ' TOUR ' + car.laps + ' !' : '+' + pts + ' PORTE ' + car.gateNext + '/' + count, lap ? 'gold' : 'good');
         this.audio.gate(lap);
-        this.spawnSparks(gate.x, 1.1, gate.z, lap ? 18 : 8, 0.5, lap ? [1, 0.85, 0.3] : [0.3, 0.95, 1], gate.tx, gate.tz);
+        this.spawnSparks(gate.x, (gate.y || 0) + 1.1, gate.z, lap ? 18 : 8, 0.5, lap ? [1, 0.85, 0.3] : [0.3, 0.95, 1], gate.tx, gate.tz);
       }
     }
 
@@ -2251,6 +2298,8 @@
     clampTrack(car, now) {
       const track = this.track;
       const near = nearestOnTrack(track, car.x, car.z);
+      car.y = near.y;
+      car.pitch = -Math.atan(near.slope || 0);
       const limit = track.halfSpan - 0.95;
       if (near.dist <= limit) return;
       const side = ((car.x - near.x) * near.nx + (car.z - near.z) * near.nz) < 0 ? -1 : 1;
@@ -2269,7 +2318,7 @@
         car.lastWallHit = now;
         const power = Math.min(1, vn / 16);
         const spx = near.x + nx * limit, spz = near.z + nz * limit;
-        this.spawnSparks(spx, 0.82, spz, Math.min(18, Math.round(3 + vn * 1.1)), power, [1.0, 0.5, 0.75], nx, nz);
+        this.spawnSparks(spx, near.y + 0.82, spz, Math.min(18, Math.round(3 + vn * 1.1)), power, [1.0, 0.5, 0.75], nx, nz);
         if (car.isPlayer) {
           this.addShake(Math.min(0.5, 0.07 + vn * 0.025));
           this.audio.crash(Math.min(0.6, 0.12 + vn * 0.03));
@@ -2449,7 +2498,7 @@
           const sp = 2 + Math.random() * 3;
           const col = Math.random() < 0.35 ? [1, 0.58, 0.2] : M.mix3(car.color, [1, 0.95, 0.85], 0.45);
           this.addParticle(
-            px, 0.4 + Math.random() * 0.18, pz,
+            px, (car.y || 0) + 0.4 + Math.random() * 0.18, pz,
             car.vx * 0.25 - fx * sp + rx * ((Math.random() - 0.5) * 1.4),
             0.5 + Math.random() * 1.4,
             car.vz * 0.25 - fz * sp + rz * ((Math.random() - 0.5) * 1.4),
@@ -2555,6 +2604,7 @@
 
       const p = this.player;
       const fx = Math.sin(p.angle), fz = Math.cos(p.angle);
+      const py = p.y || 0;
 
       // Écrans étroits (téléphone en portrait) : reculer et élargir le champ.
       const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
@@ -2570,9 +2620,9 @@
         ex *= maxR / er;
         ez *= maxR / er;
       }
-      const ey = chaseHeight + (this.state === 'countdown' ? 0.35 : 0);
+      const ey = chaseHeight + py + (this.state === 'countdown' ? 0.35 : 0);
       const desired = [ex, ey, ez];
-      const target = [p.x + fx * 3.1, 1.35 + narrow * 0.15, p.z + fz * 3.1];
+      const target = [p.x + fx * 3.1, py + 1.35 + narrow * 0.15, p.z + fz * 3.1];
       const fovTarget = 58 + narrow * 9 + (p.boosting ? 5.5 : 0);
 
       if (this.snapCamera) {

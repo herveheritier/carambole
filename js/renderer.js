@@ -540,7 +540,10 @@
         if (name !== 'disk') list.push(this.meshes[name]);
       }
       const tc = this.trackCache;
-      if (tc) list.push(tc.kerbA, tc.kerbB, tc.dash, tc.start);
+      if (tc) {
+        list.push(tc.kerbA, tc.kerbB, tc.dash, tc.start);
+        if (tc.skirt) list.push(tc.skirt);
+      }
       for (let i = 0; i < list.length; i++) {
         const mesh = list[i];
         if (!mesh || mesh.lines || !mesh.data) continue;
@@ -734,11 +737,12 @@
     _trackMeshes(track) {
       const low = this.quality.lowPoly;
       const step = low ? 2 : 1;
-      const key = (low ? 'low:' : 'full:') + track.count + ':' + track.length.toFixed(2) + ':' + track.halfSpan;
+      const key = (low ? 'low:' : 'full:') + track.count + ':' + track.length.toFixed(2) + ':' + track.halfSpan + ':' + (track.heightMax || 0).toFixed(2);
       if (this.trackCache && this.trackCache.key === key) return this.trackCache;
       const half = track.halfSpan;
       const n = track.count;
       const pts = track.pts;
+      const elevated = !!track.elevated;
 
       function frameAt(s) {
         let u = s / track.step;
@@ -748,14 +752,26 @@
         let tx = a.tx + (b.tx - a.tx) * f, tz = a.tz + (b.tz - a.tz) * f;
         const l = Math.hypot(tx, tz) || 1;
         tx /= l; tz /= l;
-        return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, nx: -tz, nz: tx };
+        return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, y: (a.y || 0) + ((b.y || 0) - (a.y || 0)) * f, nx: -tz, nz: tx };
       }
-      function push(builder, f0, f1, la, lb, y) {
-        const a0 = [f0.x + f0.nx * la, y, f0.z + f0.nz * la, 0, 1, 0];
-        const b0 = [f0.x + f0.nx * lb, y, f0.z + f0.nz * lb, 0, 1, 0];
-        const a1 = [f1.x + f1.nx * la, y, f1.z + f1.nz * la, 0, 1, 0];
-        const b1 = [f1.x + f1.nx * lb, y, f1.z + f1.nz * lb, 0, 1, 0];
+      function push(builder, f0, f1, la, lb, yOff) {
+        const y0 = (f0.y || 0) + yOff, y1 = (f1.y || 0) + yOff;
+        const a0 = [f0.x + f0.nx * la, y0, f0.z + f0.nz * la, 0, 1, 0];
+        const b0 = [f0.x + f0.nx * lb, y0, f0.z + f0.nz * lb, 0, 1, 0];
+        const a1 = [f1.x + f1.nx * la, y1, f1.z + f1.nz * la, 0, 1, 0];
+        const b1 = [f1.x + f1.nx * lb, y1, f1.z + f1.nz * lb, 0, 1, 0];
         builder.quad(a0, b0, b1, a1);
+      }
+      // Mur latéral du tablier : du bord de la piste jusqu'au sol.
+      function wall(builder, f0, f1, lateral, sign) {
+        const x0 = f0.x + f0.nx * lateral, z0 = f0.z + f0.nz * lateral;
+        const x1 = f1.x + f1.nx * lateral, z1 = f1.z + f1.nz * lateral;
+        const y0 = (f0.y || 0) + 0.05, y1 = (f1.y || 0) + 0.05;
+        const nx = f0.nx * sign, nz = f0.nz * sign;
+        builder.quad(
+          [x0, y0, z0, nx, 0, nz], [x0, -0.02, z0, nx, 0, nz],
+          [x1, -0.02, z1, nx, 0, nz], [x1, y1, z1, nx, 0, nz]
+        );
       }
 
       const surface = new MeshBuilder();
@@ -763,6 +779,7 @@
       const kerbB = new MeshBuilder();
       const dash = new MeshBuilder();
       const start = new MeshBuilder();
+      const skirt = elevated ? new MeshBuilder() : null;
       for (let i = 0; i < n; i += step) {
         const f0 = pts[i], f1 = pts[(i + step) % n];
         const seg = i / step;
@@ -771,6 +788,10 @@
         push(kb, f0, f1, half - 0.35, half + 0.75, 0.05);
         push(kb, f0, f1, -(half + 0.75), -(half - 0.35), 0.05);
         if (seg % 5 === 0) push(dash, f0, f1, -0.085, 0.085, 0.045);
+        if (skirt) {
+          wall(skirt, f0, f1, half + 0.75, 1);
+          wall(skirt, f0, f1, -(half + 0.75), -1);
+        }
       }
       // Ligne de départ en damier, sur deux rangs et douze colonnes.
       const cols = 12;
@@ -789,7 +810,8 @@
         kerbA: this._makeMesh(kerbA.data),
         kerbB: this._makeMesh(kerbB.data),
         dash: this._makeMesh(dash.data),
-        start: this._makeMesh(start.data)
+        start: this._makeMesh(start.data),
+        skirt: skirt && skirt.data.length ? this._makeMesh(skirt.data) : null
       };
       if (this.quality.wireframe) this._ensureWireLines();
       return this.trackCache;
@@ -798,6 +820,7 @@
     _drawTrack(track) {
       const m = this._trackMeshes(track);
       const id = M.T(0, 0, 0);
+      if (m.skirt) this._lit(m.skirt, id, [0.06, 0.065, 0.15], { emissive: 0.18, specular: 0.15 });
       this._lit(m.surface, id, [0.085, 0.09, 0.17], { emissive: 0.22, specular: 0.2 });
       this._lit(m.kerbA, id, [1.0, 0.3, 0.62], { emissive: 0.7, specular: 0.2 });
       this._lit(m.kerbB, id, [0.25, 0.9, 1.0], { emissive: 0.7, specular: 0.2 });
@@ -867,9 +890,10 @@
         // Longueur de la barre et positions des plots : bords de la piste (cercle ou ovale).
         const innerR = g.p0x !== undefined ? 0 : 8.15;
         const barSpan = g.barLen || 14.1;
+        const gy = g.y || 0;
 
         // Barre lumineuse au sol, en travers de la piste.
-        const bar = M.mul(M.T(g.x, 0.05, g.z), M.mul(M.RY(g.angle), M.S(isNext ? 0.9 : 0.5, 0.08, barSpan)));
+        const bar = M.mul(M.T(g.x, gy + 0.05, g.z), M.mul(M.RY(g.angle), M.S(isNext ? 0.9 : 0.5, 0.08, barSpan)));
         this._lit(box, bar, col, { emissive: isNext ? 1.0 : 0.55, specular: 0.2 });
 
         // Deux plots à lumière : bord intérieur et bord extérieur.
@@ -884,9 +908,9 @@
             px = Math.sin(g.angle) * rr;
             pz = Math.cos(g.angle) * rr;
           }
-          this._lit(cyl, M.mul(M.T(px, h * 0.5, pz), M.S(0.24, h, 0.24)), [0.1, 0.11, 0.22], { emissive: 0.12, specular: 0.45 });
-          this._lit(ring, M.mul(M.T(px, h * 0.72, pz), M.S(0.36, 3.4, 0.36)), col, { emissive: 0.85 });
-          this._lit(sphere, M.mul(M.T(px, h + 0.18, pz), M.S(0.24, 0.24, 0.24)), col, { emissive: 1.0 });
+          this._lit(cyl, M.mul(M.T(px, gy + h * 0.5, pz), M.S(0.24, h, 0.24)), [0.1, 0.11, 0.22], { emissive: 0.12, specular: 0.45 });
+          this._lit(ring, M.mul(M.T(px, gy + h * 0.72, pz), M.S(0.36, 3.4, 0.36)), col, { emissive: 0.85 });
+          this._lit(sphere, M.mul(M.T(px, gy + h + 0.18, pz), M.S(0.24, 0.24, 0.24)), col, { emissive: 1.0 });
         }
       }
     }
@@ -897,7 +921,7 @@
       const cyl = meshes.cylinder;
       const sphere = meshes.sphere;
       const torus = meshes.torus;
-      const base = M.mul(M.T(car.x, 0, car.z), M.RY(car.angle));
+      const base = M.mul(M.mul(M.T(car.x, car.y || 0, car.z), M.RY(car.angle)), M.RX(car.pitch || 0));
 
       const col = car.color;
       const dark = M.scale3(col, 0.5);
@@ -973,7 +997,7 @@
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i];
-        const model = M.mul(M.T(car.x, 0.026, car.z), M.mul(M.RY(car.angle), M.S(1.75, 1, 2.35)));
+        const model = M.mul(M.T(car.x, (car.y || 0) + 0.026, car.z), M.mul(M.RY(car.angle), M.S(1.75, 1, 2.35)));
         this._lit(this.meshes.disk, model, [0, 0, 0], { emissive: 1, alpha: 0.44 });
       }
     }
@@ -988,7 +1012,7 @@
       if (this.quality.halos) {
         for (let i = 0; i < cars.length; i++) {
           const car = cars[i];
-          const model = M.mul(M.T(car.x, 0.09, car.z), M.mul(M.RY(car.angle), M.S(1.26, 0.65, 1.5)));
+          const model = M.mul(M.T(car.x, (car.y || 0) + 0.09, car.z), M.mul(M.RY(car.angle), M.S(1.26, 0.65, 1.5)));
           this._lit(this.meshes.torus, model, car.color, { emissive: 1, alpha: car.boosting ? 0.5 : 0.28 });
         }
       }
@@ -996,7 +1020,7 @@
       // Anneau repère autour du joueur.
       if (player) {
         const pulse = 1.95 + Math.sin(scene.time * 5) * 0.06;
-        const marker = M.mul(M.T(player.x, 0.07, player.z), M.S(pulse, 4.2, pulse));
+        const marker = M.mul(M.T(player.x, (player.y || 0) + 0.07, player.z), M.S(pulse, 4.2, pulse));
         this._lit(this.meshes.ring, marker, [0.2, 0.9, 1.0], { emissive: 1, alpha: 0.55 });
       }
 
@@ -1004,7 +1028,7 @@
       if (scene.gates && scene.gates.length && this.quality.halos) {
         const gate = scene.gates[scene.nextGate] || scene.gates[0];
         const pulse = 0.7 + 0.3 * Math.sin(scene.time * 5.2);
-        const model = M.mul(M.T(gate.x, 5.6, gate.z), M.S(1.5, 11.0, 1.5));
+        const model = M.mul(M.T(gate.x, (gate.y || 0) + 5.6, gate.z), M.S(1.5, 11.0, 1.5));
         this._lit(this.meshes.beam, model, [0.28, 1.0, 0.7], { emissive: 1, alpha: 0.06 * pulse });
       }
 

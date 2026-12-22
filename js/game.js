@@ -45,6 +45,13 @@
     high: 'Image plus fine, toutes les ombres, les halos et les faisceaux lumineux.'
   };
   const TIER_LABELS = { low: 'Performance', lowpoly: 'Bas polygones', wire: 'Fil de fer', medium: 'Équilibré', high: 'Qualité' };
+  const CAMERA_MODES = ['pursuit', 'onboard', 'far', 'top'];
+  const CAMERA_NOTES = {
+    pursuit: 'Caméra de poursuite : elle suit la voiture de près, derrière elle.',
+    onboard: 'Vue capot : vous voyez la piste depuis l’avant de la voiture.',
+    far: 'Vue éloignée : la caméra recule et monte pour montrer plus de terrain.',
+    top: 'Vue plongée : la caméra regarde l’arène presque à la verticale.'
+  };
 
   function ringPosts(radius, count, offset, r, colors) {
     const list = [];
@@ -476,6 +483,7 @@
         deviceNote: $('device-note'),
         horizontalView: $('horizontal-view'),
         simulation: $('simulation-mode'),
+        cameraNote: $('camera-note'),
         arenaNote: $('arena-note'),
         raceHud: $('race-hud'),
         raceLap: $('race-lap'),
@@ -590,6 +598,7 @@
       // Qualité graphique : mode automatique ou profil imposé, mémorisé localement.
       this.settingsOpen = false;
       this.qualityRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="quality"]'));
+      this.cameraRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="camera"]'));
       const nav = global.navigator || {};
       this.hardwareCores = nav.hardwareConcurrency || 0;
       this.hardwareMemory = nav.deviceMemory || 0;
@@ -597,6 +606,7 @@
       this.qualityMode = this.loadQualityMode();
       this.horizontalView = this.loadHorizontalView();
       this.simulation = this.loadSimulation();
+      this.cameraMode = this.loadCameraMode();
       this.activeTier = this.detectedTier;
       this.autoScale = 1;
       this.adaptTimer = 0;
@@ -621,6 +631,7 @@
       this.applyQuality();
       this.applyHorizontalView();
       this.applySimulation();
+      this.syncCameraUI();
       this.syncArenaUI();
 
       this.resetRound();
@@ -795,7 +806,7 @@
 
     saveQualityMode() {
       try {
-        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, horizontalView: this.horizontalView, simulation: this.simulation }));
+        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, horizontalView: this.horizontalView, simulation: this.simulation, camera: this.cameraMode }));
       } catch (err) { /* stockage indisponible */ }
     }
 
@@ -848,6 +859,35 @@
 
     applySimulation() {
       if (this.dom.simulation) this.dom.simulation.checked = !!this.simulation;
+    }
+
+    loadCameraMode() {
+      try {
+        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          if (data && CAMERA_MODES.indexOf(data.camera) !== -1) return data.camera;
+        }
+      } catch (err) { /* stockage indisponible */ }
+      return 'pursuit';
+    }
+
+    setCameraMode(mode) {
+      if (CAMERA_MODES.indexOf(mode) === -1 || mode === this.cameraMode) return;
+      this.cameraMode = mode;
+      this.saveQualityMode();
+      this.syncCameraUI();
+      this.snapCamera = true;
+      this.audio.resume();
+      this.audio.click();
+    }
+
+    syncCameraUI() {
+      const radios = this.cameraRadios;
+      for (let i = 0; i < radios.length; i++) {
+        radios[i].checked = radios[i].value === this.cameraMode;
+      }
+      if (this.dom.cameraNote) this.dom.cameraNote.textContent = CAMERA_NOTES[this.cameraMode] || CAMERA_NOTES.pursuit;
     }
 
     loadArenaId() {
@@ -959,6 +999,7 @@
       this.audio.resume();
       this.audio.click();
       this.syncQualityUI();
+      this.syncCameraUI();
       this.showOverlay('settings');
       for (let i = 0; i < this.qualityRadios.length; i++) {
         if (this.qualityRadios[i].checked) {
@@ -1021,6 +1062,14 @@
         this.dom.simulation.addEventListener('change', function () {
           self.setSimulation(self.dom.simulation.checked);
         });
+      }
+
+      for (let i = 0; i < this.cameraRadios.length; i++) {
+        (function (radio) {
+          radio.addEventListener('change', function () {
+            if (radio.checked) self.setCameraMode(radio.value);
+          });
+        })(this.cameraRadios[i]);
       }
 
       this.canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -1733,6 +1782,7 @@
         camera: this.camera,
         cars: this.cars,
         player: this.player,
+        firstPerson: this.cameraMode === 'onboard' && this.state !== 'menu' && this.state !== 'ended',
         particles: this.particles,
         arena: this.arenaId,
         bound: this.bound,
@@ -2751,21 +2801,71 @@
       // Écrans étroits (téléphone en portrait) : reculer et élargir le champ.
       const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
       const narrow = M.clamp((1.25 - aspect) / 0.8, 0, 1);
-      const chaseDist = 7.6 + narrow * 3.0;
-      const chaseHeight = 4.75 + narrow * 1.25;
+      const mode = this.cameraMode;
+      let desired, target, fovTarget;
+      let posRate = 6.5, targetRate = 9;
 
-      let ex = p.x - fx * chaseDist;
-      let ez = p.z - fz * chaseDist;
-      const er = Math.hypot(ex, ez);
-      const maxR = this.bound + 5.7;
-      if (er > maxR) {
-        ex *= maxR / er;
-        ez *= maxR / er;
+      if (mode === 'onboard') {
+        // Vue capot : œil placé sur l'avant, légèrement au-dessus de la voiture.
+        desired = [
+          p.x + fx * 0.85,
+          py + 1.55 + (this.state === 'countdown' ? 0.1 : 0),
+          p.z + fz * 0.85
+        ];
+        target = [p.x + fx * 14, py + 1.25 + narrow * 0.1, p.z + fz * 14];
+        fovTarget = 68 + narrow * 8 + (p.boosting ? 6 : 0);
+        posRate = 26;
+        targetRate = 22;
+      } else if (mode === 'far') {
+        const chaseDist = 15.5 + narrow * 5.0;
+        const chaseHeight = 9.6 + narrow * 2.2;
+        let ex = p.x - fx * chaseDist;
+        let ez = p.z - fz * chaseDist;
+        const er = Math.hypot(ex, ez);
+        const maxR = this.bound + 7.5;
+        if (er > maxR) {
+          ex *= maxR / er;
+          ez *= maxR / er;
+        }
+        const ey = chaseHeight + py + (this.state === 'countdown' ? 0.4 : 0);
+        desired = [ex, ey, ez];
+        target = [p.x + fx * 2.6, py + 1.2 + narrow * 0.15, p.z + fz * 2.6];
+        fovTarget = 52 + narrow * 9 + (p.boosting ? 3.5 : 0);
+        posRate = 4.6;
+        targetRate = 7;
+      } else if (mode === 'top') {
+        // Vue plongée : la caméra monte très haut et recule un peu pour voir loin devant.
+        const back = 6.5 + narrow * 2.0;
+        const high = 34 + narrow * 6.0;
+        let ex = p.x - fx * back;
+        let ez = p.z - fz * back;
+        const er = Math.hypot(ex, ez);
+        const maxR = this.bound + 7.0;
+        if (er > maxR) {
+          ex *= maxR / er;
+          ez *= maxR / er;
+        }
+        desired = [ex, py + high + (this.state === 'countdown' ? 0.4 : 0), ez];
+        target = [p.x + fx * 6.5, py + 0.6, p.z + fz * 6.5];
+        fovTarget = 54 + narrow * 9 + (p.boosting ? 3 : 0);
+        posRate = 5.2;
+        targetRate = 8;
+      } else {
+        const chaseDist = 7.6 + narrow * 3.0;
+        const chaseHeight = 4.75 + narrow * 1.25;
+        let ex = p.x - fx * chaseDist;
+        let ez = p.z - fz * chaseDist;
+        const er = Math.hypot(ex, ez);
+        const maxR = this.bound + 5.7;
+        if (er > maxR) {
+          ex *= maxR / er;
+          ez *= maxR / er;
+        }
+        const ey = chaseHeight + py + (this.state === 'countdown' ? 0.35 : 0);
+        desired = [ex, ey, ez];
+        target = [p.x + fx * 3.1, py + 1.35 + narrow * 0.15, p.z + fz * 3.1];
+        fovTarget = 58 + narrow * 9 + (p.boosting ? 5.5 : 0);
       }
-      const ey = chaseHeight + py + (this.state === 'countdown' ? 0.35 : 0);
-      const desired = [ex, ey, ez];
-      const target = [p.x + fx * 3.1, py + 1.35 + narrow * 0.15, p.z + fz * 3.1];
-      const fovTarget = 58 + narrow * 9 + (p.boosting ? 5.5 : 0);
 
       if (this.snapCamera) {
         this.camPos[0] = desired[0];
@@ -2777,8 +2877,8 @@
         this.camFov = fovTarget;
         this.snapCamera = false;
       } else {
-        const k = 1 - Math.exp(-6.5 * dt);
-        const kt = 1 - Math.exp(-9 * dt);
+        const k = 1 - Math.exp(-posRate * dt);
+        const kt = 1 - Math.exp(-targetRate * dt);
         this.camPos[0] += (desired[0] - this.camPos[0]) * k;
         this.camPos[1] += (desired[1] - this.camPos[1]) * k;
         this.camPos[2] += (desired[2] - this.camPos[2]) * k;

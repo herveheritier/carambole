@@ -1109,11 +1109,12 @@
       }
     }
 
-    _drawShadows(cars) {
+    _drawShadows(cars, skip) {
       const gl = this.gl;
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i];
+        if (car === skip) continue;
         const model = M.mul(M.T(car.x, (car.y || 0) + 0.026, car.z), M.mul(M.RY(car.angle), M.S(1.75, 1, 2.35)));
         this._lit(this.meshes.disk, model, [0, 0, 0], { emissive: 1, alpha: 0.44 });
       }
@@ -1263,14 +1264,17 @@
       this._drawArena(scene);
 
       const cars = scene.cars;
+      // Vue capot : on n'affiche pas la voiture du joueur pour qu'elle ne cache pas la piste.
+      const hidePlayer = scene.firstPerson ? scene.player : null;
       for (let i = 0; i < cars.length; i++) {
+        if (cars[i] === hidePlayer) continue;
         this._drawCarBody(cars[i], scene.time);
       }
 
       // Ombres et halos transparents.
       gl.enable(gl.BLEND);
       gl.depthMask(false);
-      if (this.quality.shadows) this._drawShadows(cars);
+      if (this.quality.shadows) this._drawShadows(cars, hidePlayer);
       this._drawAdditive(scene);
 
       // Particules lumineuses.

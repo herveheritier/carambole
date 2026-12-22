@@ -649,7 +649,7 @@ kbd.wide {
 
 .menu-info {
   display: grid;
-  grid-template-columns: 1.05fr 1fr;
+  grid-template-columns: 1fr;
   gap: 14px;
   margin: 24px 0;
   text-align: left;
@@ -991,6 +991,21 @@ kbd.wide {
   color: #c1c4e3;
   font-size: 0.8rem;
   line-height: 1.45;
+}
+
+.controls-group .control-list {
+  max-width: 560px;
+  margin: 0 auto;
+  text-align: left;
+}
+
+.controls-group .control-list li {
+  align-items: flex-start;
+}
+
+.controls-group .control-list li > span:last-child {
+  flex: 1 1 auto;
+  text-align: right;
 }
 
 .quality-note {
@@ -1581,7 +1596,7 @@ kbd.wide {
   }
 
   .menu-info {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
     gap: 10px;
     margin: 12px 0;
   }

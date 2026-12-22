@@ -69,10 +69,12 @@
     },
     bumpers: {
       name: 'Parc à obstacles',
-      note: 'Un pilier central, six tampons et six bornes : slalomez entre les obstacles pour surprendre vos rivaux.',
+      note: 'Un vaste parc : un pilier central, six tampons et six bornes, avec des distances doublées pour de longues charges.',
+      bound: 45.2,
+      startRadius: 26.4,
       obstacles: [{ shape: 'circle', x: 0, z: 0, r: 3.0, kind: 'island', color: ACCENT_PINK }]
-        .concat(ringPosts(10.0, 6, 0, 1.2, [ACCENT_AMBER, ACCENT_VIOLET]))
-        .concat(ringPosts(18.2, 6, Math.PI / 6, 1.0, [ACCENT_CYAN, ACCENT_PINK]))
+        .concat(ringPosts(20.0, 6, 0, 1.2, [ACCENT_AMBER, ACCENT_VIOLET]))
+        .concat(ringPosts(36.4, 6, Math.PI / 6, 1.0, [ACCENT_CYAN, ACCENT_PINK]))
     },
     ring: {
       name: 'L’anneau',
@@ -1709,9 +1711,9 @@
       const throttle = M.clamp(input.throttle, -1, 1);
       const steerIn = M.clamp(input.steer, -1, 1);
 
-      // Mode simulation : l'accélérateur du joueur monte par paliers progressifs.
+      // Mode simulation : l'accélérateur de tous les pilotes monte par paliers progressifs.
       // Plus il est enfoncé (ou maintenu), plus le niveau et la vitesse grimpent.
-      const simMode = this.simulation && car.isPlayer;
+      const simMode = this.simulation;
       if (simMode) {
         const target = throttle > 0 ? throttle : 0;
         const rate = target > car.simLevel ? SIM_RISE * Math.max(target, 0.3) : SIM_FALL;

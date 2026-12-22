@@ -60,7 +60,7 @@ Le stick gauche permet de doser la direction et l’accélération. Le clavier e
 Le menu principal propose dix terrains. Le choix sert dès la manche suivante et reste mémorisé dans le navigateur. L’arène classique a un rayon de 22,6 m ; le grand stade, les grands circuits, le Méga karting et les Montagnes russes vont bien au-delà.
 
 - **Classique** : l’arène ronde d’origine, sans obstacle.
-- **Obstacles** : un pilier central, six tampons et six bornes à contourner.
+- **Obstacles** : un pilier central, six tampons et six bornes à contourner, dans une arène deux fois plus grande que l’arène classique (45,2 m de rayon). Les obstacles gardent leur nombre et leur taille d’origine, mais leurs distances sont doublées.
 - **Anneau** : une grande île au centre, le circuit fait le tour.
 - **Double anneau** : deux îles côte à côte forment un circuit en huit.
 - **Circuit** : une île centrale, un sens de course imposé et huit portes à franchir dans l’ordre. Chaque porte rapporte 20 points et chaque tour terminé 60 points de plus. La prochaine porte est signalée en vert (barre au sol, plots et faisceau) ; la porte de départ est rose. Rouler à contresens affiche « Sens interdit ! » et ne rapporte rien.
@@ -74,7 +74,7 @@ Sur les circuits, les portes et les bords de piste suivent le tracé (cercle, ov
 
 ## Paramètres graphiques
 
-Le bouton **Paramètres** du menu principal ouvre un écran pour équilibrer performance et qualité :
+Le bouton **Paramètres** du menu principal ouvre un écran pour équilibrer performance et qualité. Il rappelle aussi la liste complète des commandes (clavier, manette et mobile) :
 
 - **Automatique** : le jeu estime la puissance de la machine (cœurs, mémoire, mobile) et ajuste la résolution en direct selon la fluidité mesurée.
 - **Performance**, **Équilibré**, **Qualité** : profils fixes qui changent la résolution de rendu, les ombres, les halos, les faisceaux lumineux, les panneaux décoratifs et le nombre de particules.
@@ -85,7 +85,7 @@ Le choix est enregistré dans le navigateur (`localStorage`) et s’applique imm
 
 Sur mobile, l’option **Affichage horizontal** fait que la caméra compense l’inclinaison de l’appareil quand vous tournez avec le gyroscope : le décor reste droit et la vue ne change pas. La position au début de la manche sert de point neutre. Le choix reste mémorisé.
 
-L’option **Mode simulation** rend l’accélérateur progressif pour le joueur : plus vous l’enfoncez (gâchette de la manette) ou plus vous le maintenez (clavier, bouton tactile), plus le niveau monte et plus la vitesse maximale augmente. Le niveau met environ trois secondes à atteindre son maximum et redescend vite quand vous relâchez. À fond, la vitesse dépasse la vitesse normale (24 au lieu de 15) et le turbo l’augmente encore. Les adversaires gardent leur conduite habituelle. Le choix reste mémorisé.
+L’option **Mode simulation** rend l’accélérateur progressif pour tous les pilotes : plus vous l’enfoncez (gâchette de la manette) ou plus vous le maintenez (clavier, bouton tactile), plus le niveau monte et plus la vitesse maximale augmente. Le niveau met environ trois secondes à atteindre son maximum et redescend vite quand vous relâchez. À fond, la vitesse dépasse la vitesse normale (24 au lieu de 15) et le turbo l’augmente encore. Les adversaires ont les mêmes capacités d’accélération que vous : la progression s’applique aussi à eux. Le choix reste mémorisé.
 
 ## Technique
 

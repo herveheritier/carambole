@@ -69,17 +69,6 @@
             <h2>Le but</h2>
             <p>Percutez vos rivaux pour marquer des points. Plus le choc est fort, plus le score grimpe. Le turbo se recharge avec le temps et avec chaque charge réussie.</p>
           </div>
-          <div class="info-block">
-            <h2>Les commandes</h2>
-            <ul class="control-list">
-              <li><span class="keys"><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> <em>ou</em> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span><span>Conduire</span></li>
-              <li><span class="keys"><kbd class="wide">Espace</kbd></span><span>Turbo</span></li>
-              <li><span class="keys"><kbd>P</kbd> <em>ou</em> <kbd class="wide">Échap</kbd></span><span>Pause</span></li>
-              <li><span class="keys"><kbd>M</kbd></span><span>Couper le son</span></li>
-              <li><span class="keys"><kbd class="wide">Manette</kbd></span><span>Stick gauche ou croix pour conduire. RT ou A pour accélérer. LT ou B pour freiner. RB ou X pour le turbo. Start pour pause.</span></li>
-              <li><span class="keys"><kbd class="wide">Mobile</kbd></span><span>Inclinez l’appareil à gauche ou à droite pour tourner quand le gyroscope est disponible. Activez « Affichage horizontal » dans les paramètres pour que la caméra compense l’inclinaison du mobile et garde toujours la même vue. Les boutons tactiles et la manette restent prioritaires.</span></li>
-            </ul>
-          </div>
         </div>
 
         <fieldset class="arena-group">
@@ -139,7 +128,7 @@
 
     <section id="settings" class="overlay hidden" aria-labelledby="settings-title">
       <div class="settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <p class="eyebrow">Affichage et performance</p>
+        <p class="eyebrow">Affichage, performance et commandes</p>
         <h2 id="settings-title">Paramètres</h2>
         <p class="card-text">Choisissez l’équilibre entre la fluidité et la qualité des graphismes. Le réglage s’applique tout de suite et reste mémorisé.</p>
 
@@ -211,10 +200,22 @@
               <input type="checkbox" id="simulation-mode">
               <span class="quality-box">
                 <span class="quality-name">Mode simulation</span>
-                <span class="quality-desc">L’accélérateur devient progressif : plus vous l’enfoncez ou plus vous le maintenez, plus la vitesse monte, au-delà de la vitesse normale. Le niveau redescend quand vous relâchez. Le réglage s’applique tout de suite et reste mémorisé.</span>
+                <span class="quality-desc">L’accélérateur devient progressif pour tous les pilotes : plus vous l’enfoncez ou plus vous le maintenez, plus la vitesse monte, au-delà de la vitesse normale. Le niveau redescend quand vous relâchez. Les adversaires ont les mêmes capacités d’accélération que vous. Le réglage s’applique tout de suite et reste mémorisé.</span>
               </span>
             </label>
           </div>
+        </fieldset>
+
+        <fieldset class="quality-group controls-group">
+          <legend>Commandes</legend>
+          <ul class="control-list">
+            <li><span class="keys"><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> <em>ou</em> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span><span>Conduire</span></li>
+            <li><span class="keys"><kbd class="wide">Espace</kbd></span><span>Turbo</span></li>
+            <li><span class="keys"><kbd>P</kbd> <em>ou</em> <kbd class="wide">Échap</kbd></span><span>Pause</span></li>
+            <li><span class="keys"><kbd>M</kbd></span><span>Couper le son</span></li>
+            <li><span class="keys"><kbd class="wide">Manette</kbd></span><span>Stick gauche ou croix pour conduire. RT ou A pour accélérer. LT ou B pour freiner. RB ou X pour le turbo. Start pour pause.</span></li>
+            <li><span class="keys"><kbd class="wide">Mobile</kbd></span><span>Inclinez l’appareil à gauche ou à droite pour tourner quand le gyroscope est disponible. Activez « Affichage horizontal » ci-dessus pour que la caméra compense l’inclinaison du mobile et garde toujours la même vue. Les boutons tactiles et la manette restent prioritaires.</span></li>
+          </ul>
         </fieldset>
 
         <p id="quality-note" class="quality-note" aria-live="polite"></p>

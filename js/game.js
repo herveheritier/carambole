@@ -861,6 +861,40 @@
       for (let i = 0; i < this.touchButtons.length; i++) {
         (function (btn) {
           const action = btn.getAttribute('data-action');
+          btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+          if (action === 'gas-boost') {
+            // Un seul bouton : moitié gauche = accélérer, moitié droite = turbo + accélérer.
+            const isRightSide = function (e) {
+              const r = btn.getBoundingClientRect();
+              return e.clientX - r.left > r.width / 2;
+            };
+            const applySide = function (right) {
+              self.touch.boost = right;
+              btn.classList.toggle('boost-on', right);
+            };
+            btn.addEventListener('pointerdown', function (e) {
+              e.preventDefault();
+              if (self.state !== 'playing' && self.state !== 'countdown') return;
+              try { btn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+              self.touch.up = true;
+              applySide(isRightSide(e));
+              btn.classList.add('active');
+              self.audio.resume();
+            });
+            btn.addEventListener('pointermove', function (e) {
+              if (!btn.classList.contains('active')) return;
+              applySide(isRightSide(e));
+            });
+            const release = function () {
+              self.touch.up = false;
+              self.touch.boost = false;
+              btn.classList.remove('active', 'boost-on');
+            };
+            btn.addEventListener('pointerup', release);
+            btn.addEventListener('pointercancel', release);
+            btn.addEventListener('lostpointercapture', release);
+            return;
+          }
           btn.addEventListener('pointerdown', function (e) {
             e.preventDefault();
             if (self.state !== 'playing' && self.state !== 'countdown') return;
@@ -876,7 +910,6 @@
           btn.addEventListener('pointerup', release);
           btn.addEventListener('pointercancel', release);
           btn.addEventListener('lostpointercapture', release);
-          btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
         })(this.touchButtons[i]);
       }
     }
@@ -979,7 +1012,7 @@
       const touch = this.touch;
       touch.up = touch.down = touch.left = touch.right = touch.boost = false;
       for (let i = 0; i < this.touchButtons.length; i++) {
-        this.touchButtons[i].classList.remove('active');
+        this.touchButtons[i].classList.remove('active', 'boost-on');
       }
       this.pad.steer = 0;
       this.pad.gas = 0;

@@ -75,6 +75,7 @@ Le bouton **Paramètres** du menu principal ouvre un écran pour équilibrer per
 
 - **Automatique** : le jeu estime la puissance de la machine (cœurs, mémoire, mobile) et ajuste la résolution en direct selon la fluidité mesurée.
 - **Performance**, **Équilibré**, **Qualité** : profils fixes qui changent la résolution de rendu, les ombres, les halos, les faisceaux lumineux, les panneaux décoratifs et le nombre de particules.
+- **Fil de fer** : mode le plus léger, pour les machines les moins puissantes. Seules les arêtes des objets sont tracées, les faces cachées sont masquées. Il n’y a ni ombres, ni halos, ni faisceaux, ni particules, et la résolution est réduite.
 
 Le choix est enregistré dans le navigateur (`localStorage`) et s’applique immédiatement. `Échap` referme l’écran.
 

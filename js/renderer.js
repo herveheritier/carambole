@@ -155,6 +155,26 @@
     '}'
   ].join('\n');
 
+  const VERT_WIRE = [
+    'attribute vec3 aPosition;',
+    'uniform mat4 uMVP;',
+    'void main() {',
+    '  gl_Position = uMVP * vec4(aPosition, 1.0);',
+    '}'
+  ].join('\n');
+
+  const FRAG_WIRE = [
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH',
+    'precision highp float;',
+    '#else',
+    'precision mediump float;',
+    '#endif',
+    'uniform vec3 uTint;',
+    'void main() {',
+    '  gl_FragColor = vec4(uTint, 1.0);',
+    '}'
+  ].join('\n');
+
   const FRAG_FX = [
     '#ifdef GL_FRAGMENT_PRECISION_HIGH',
     'precision highp float;',
@@ -311,6 +331,29 @@
     return b.data;
   }
 
+  // Arêtes uniques d'un maillage (paires de sommets), pour le rendu en fil de fer.
+  function buildLines(data) {
+    const seen = Object.create(null);
+    const out = [];
+    const count = data.length / 6;
+    function key(i) {
+      return Math.round(data[i * 6] * 500) + ',' + Math.round(data[i * 6 + 1] * 500) + ',' + Math.round(data[i * 6 + 2] * 500);
+    }
+    function edge(a, b) {
+      const ka = key(a), kb = key(b);
+      const id = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+      if (seen[id]) return;
+      seen[id] = 1;
+      out.push(data[a * 6], data[a * 6 + 1], data[a * 6 + 2], data[b * 6], data[b * 6 + 1], data[b * 6 + 2]);
+    }
+    for (let i = 0; i + 2 < count; i += 3) {
+      edge(i, i + 1);
+      edge(i + 1, i + 2);
+      edge(i + 2, i);
+    }
+    return out;
+  }
+
   function buildDisk(segments) {
     const b = new MeshBuilder();
     for (let i = 0; i < segments; i++) {
@@ -352,7 +395,8 @@
         halos: true,
         beams: 6,
         particles: 1,
-        decor: true
+        decor: true,
+        wireframe: false
       };
 
       this.sky = this._makeProgram(VERT_SKY, FRAG_SKY, [
@@ -366,6 +410,9 @@
         'uFogDensity', 'uEmissive', 'uSpecular', 'uAlpha', 'uFloorMode',
         'uFloorR', 'uTrackRx', 'uTrackRz', 'uTrackDash'
       ]);
+      this.wire = this._makeProgram(VERT_WIRE, FRAG_WIRE, [
+        ['aPosition', 0]
+      ], ['uMVP', 'uTint']);
       this.fx = this._makeProgram(VERT_FX, FRAG_FX, [
         ['aPosition', 0],
         ['aColor', 1],
@@ -380,7 +427,7 @@
         sphere: this._makeMesh(buildSphere(12, 20)),
         torus: this._makeMesh(buildTorus(40, 10, 0.12)),
         ring: this._makeMesh(buildTorus(64, 8, 0.012)),
-        disk: this._makeMesh(buildDisk(96))
+        disk: this._makeMesh(buildDisk(96), true)
       };
 
       this.skyBuffer = gl.createBuffer();
@@ -408,6 +455,8 @@
       if (o.beams !== undefined) q.beams = o.beams;
       if (o.particles !== undefined) q.particles = o.particles;
       if (o.decor !== undefined) q.decor = !!o.decor;
+      if (o.wireframe !== undefined) q.wireframe = !!o.wireframe;
+      if (q.wireframe) this._ensureWireLines();
     }
 
     _compile(type, source) {
@@ -448,12 +497,43 @@
       return { program: program, loc: loc };
     }
 
-    _makeMesh(data) {
+    _makeMesh(data, noLines) {
       const gl = this.gl;
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
-      return { buffer: buffer, count: data.length / 6 };
+      let lines = null;
+      if (!noLines && this.quality.wireframe) {
+        const edgeData = buildLines(data);
+        if (edgeData.length) {
+          const lb = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, lb);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(edgeData), gl.STATIC_DRAW);
+          lines = { buffer: lb, count: edgeData.length / 3 };
+        }
+      }
+      return { buffer: buffer, count: data.length / 6, lines: lines, data: data };
+    }
+
+    // Les arêtes sont construites à la demande, au premier passage en fil de fer.
+    _ensureWireLines() {
+      const gl = this.gl;
+      const list = [];
+      for (const name in this.meshes) {
+        if (name !== 'disk') list.push(this.meshes[name]);
+      }
+      const tc = this.trackCache;
+      if (tc) list.push(tc.kerbA, tc.kerbB, tc.dash, tc.start);
+      for (let i = 0; i < list.length; i++) {
+        const mesh = list[i];
+        if (!mesh || mesh.lines || !mesh.data) continue;
+        const edgeData = buildLines(mesh.data);
+        if (!edgeData.length) continue;
+        const lb = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, lb);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(edgeData), gl.STATIC_DRAW);
+        mesh.lines = { buffer: lb, count: edgeData.length / 3 };
+      }
     }
 
     _bindMesh(mesh) {
@@ -483,7 +563,13 @@
       const gl = this.gl;
       const loc = this.lit.loc;
       const o = opts || {};
-      gl.uniformMatrix4fv(loc.uMVP, false, M.mul(this.viewProj, model));
+      const mvp = M.mul(this.viewProj, model);
+      if (this.quality.wireframe) {
+        this._litWire(mesh, model, mvp, tint, o);
+        return;
+      }
+      gl.useProgram(this.lit.program);
+      gl.uniformMatrix4fv(loc.uMVP, false, mvp);
       gl.uniformMatrix4fv(loc.uModel, false, model);
       gl.uniformMatrix3fv(loc.uNormalMat, false, M.normalMat3(model));
       gl.uniform3f(loc.uTint, tint[0], tint[1], tint[2]);
@@ -497,6 +583,41 @@
       gl.uniform1f(loc.uTrackDash, o.trackDash || 3.8197186);
       this._bindMesh(mesh);
       gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+    }
+
+    // Fil de fer avec faces cachées : on remplit chaque face en sombre (décalée en
+    // profondeur), puis on trace les arêtes. Les arêtes des faces cachées ratent
+    // le test de profondeur et disparaissent.
+    _litWire(mesh, model, mvp, tint, o) {
+      const gl = this.gl;
+      const alpha = o.alpha === undefined ? 1 : o.alpha;
+      if (alpha >= 1) {
+        const loc = this.lit.loc;
+        gl.useProgram(this.lit.program);
+        gl.uniformMatrix4fv(loc.uMVP, false, mvp);
+        gl.uniformMatrix4fv(loc.uModel, false, model);
+        gl.uniform3f(loc.uTint, 0.02, 0.024, 0.065);
+        gl.uniform1f(loc.uEmissive, 1);
+        gl.uniform1f(loc.uSpecular, 0);
+        gl.uniform1f(loc.uAlpha, 1);
+        gl.uniform1f(loc.uFloorMode, 0);
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(1.5, 2.0);
+        this._bindMesh(mesh);
+        gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+        gl.disable(gl.POLYGON_OFFSET_FILL);
+      }
+      if (!mesh.lines) return;
+      const wl = this.wire.loc;
+      gl.useProgram(this.wire.program);
+      gl.uniformMatrix4fv(wl.uMVP, false, mvp);
+      gl.uniform3f(wl.uTint, tint[0], tint[1], tint[2]);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.lines.buffer);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+      gl.disableVertexAttribArray(1);
+      gl.disableVertexAttribArray(2);
+      gl.drawArrays(gl.LINES, 0, mesh.lines.count);
     }
 
     _drawSky(aspect) {
@@ -644,12 +765,13 @@
 
       this.trackCache = {
         key: key,
-        surface: this._makeMesh(surface.data),
+        surface: this._makeMesh(surface.data, true),
         kerbA: this._makeMesh(kerbA.data),
         kerbB: this._makeMesh(kerbB.data),
         dash: this._makeMesh(dash.data),
         start: this._makeMesh(start.data)
       };
+      if (this.quality.wireframe) this._ensureWireLines();
       return this.trackCache;
     }
 
@@ -971,7 +1093,7 @@
       this._drawAdditive(scene);
 
       // Particules lumineuses.
-      this._drawParticles(scene.particles, fovRad);
+      if (!this.quality.wireframe) this._drawParticles(scene.particles, fovRad);
 
       gl.disable(gl.BLEND);
       gl.depthMask(true);

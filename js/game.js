@@ -115,19 +115,21 @@
     },
     megakart: {
       name: 'Méga karting',
-      note: 'Une immense arène de 74 m de rayon avec un vrai circuit de karting : longue ligne droite, virage rapide, chicane, épingle et courbes en S. Seize portes, 25 points par porte et 100 points par tour.',
+      note: 'Un circuit de karting de 344 m qui occupe presque toute l’immense arène de 74 m : longue ligne droite, virage rapide, chicane, épingle et courbes en S. Seize portes, 25 points par porte et 100 points par tour.',
       bound: 74,
       obstacles: [
-        { shape: 'circle', x: 4, z: 0.5, r: 8, kind: 'island', color: ACCENT_PINK },
-        { shape: 'circle', x: -12, z: 11, r: 4.6, kind: 'island', color: ACCENT_AMBER },
-        { shape: 'circle', x: 18, z: 13, r: 5.0, kind: 'island', color: ACCENT_CYAN },
-        { shape: 'circle', x: -19, z: -14.5, r: 6.0, kind: 'island', color: ACCENT_VIOLET }
-      ].concat(ringPosts(69, 14, 0, 1.2, [ACCENT_AMBER, ACCENT_CYAN])),
+        { shape: 'circle', x: 5, z: 0.5, r: 8.6, kind: 'island', color: ACCENT_PINK },
+        { shape: 'circle', x: -15, z: 13.5, r: 5.0, kind: 'island', color: ACCENT_AMBER },
+        { shape: 'circle', x: 22, z: 16, r: 5.4, kind: 'island', color: ACCENT_CYAN },
+        { shape: 'circle', x: -23.5, z: -18, r: 6.4, kind: 'island', color: ACCENT_VIOLET },
+        { shape: 'circle', x: 2, z: 18.5, r: 3.2, kind: 'island', color: ACCENT_AMBER },
+        { shape: 'circle', x: -10.5, z: -8.5, r: 3.4, kind: 'island', color: ACCENT_CYAN }
+      ].concat(ringPosts(73.3, 16, 0, 0.7, [ACCENT_AMBER, ACCENT_CYAN])),
       race: {
         gates: 16, halfSpan: 6.5, points: 25, lapBonus: 100,
         path: [
-          [6.5, 38.5], [24.5, 36], [37.5, 30.5], [45.5, 19], [44.5, 5], [37.5, -4], [30.5, -11], [28, -22.5], [18, -27], [3, -27],
-          [-11, -34], [-27, -38.5], [-41, -33], [-45.5, -19], [-42, -5], [-31.5, 0.5], [-26, 11], [-30.5, 22.5], [-23.5, 33], [-14.5, 38.5]
+          [8, 47.5], [30, 44.5], [46, 37.5], [56, 23.5], [54.5, 6], [46, -5], [37.5, -13.5], [34.5, -27.5], [22, -33], [3.5, -33],
+          [-13.5, -42], [-33, -47.5], [-50.5, -40.5], [-56, -23.5], [-51.5, -6], [-38.5, 0.5], [-32, 13.5], [-37.5, 27.5], [-29, 40.5], [-18, 47.5]
         ]
       }
     }

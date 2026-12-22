@@ -12,6 +12,14 @@ python3 -m http.server 8000
 # puis ouvrir http://localhost:8000
 ```
 
+## Jouer en ligne (GitHub Pages)
+
+Le jeu est déployé automatiquement sur GitHub Pages à chaque envoi sur la branche `main` (workflow `.github/workflows/pages.yml`).
+
+- Adresse du jeu : https://herveheritier.github.io/carambole/
+- Dans le dépôt GitHub, ouvrez **Settings > Pages** et choisissez **Source : GitHub Actions** la première fois.
+- Le déploiement peut aussi être lancé à la main depuis l’onglet **Actions** (bouton « Run workflow »).
+
 ## Commandes
 
 | Action | Clavier |
@@ -45,7 +53,7 @@ Le menu principal propose neuf terrains. Le choix sert dès la manche suivante e
 - **Grand stade** : un stade de 42 m de rayon, presque deux fois plus large que l’arène classique, avec une île centrale et deux couronnes de plots.
 - **Grand circuit** : un grand ovale de 12 portes tracé hors de l’arène classique (de 22 m à 46 m du centre), autour de trois îles. Chaque porte rapporte 25 points et chaque tour 80 points de plus.
 - **Anneau géant** : un anneau de 36 m de rayon autour d’une île de 25 m, avec 14 portes, entièrement au-delà de l’arène classique. Mêmes points que le Grand circuit.
-- **Méga karting** : la plus grande arène, avec un rayon de 74 m. Elle contient un vrai circuit de karting, long de 279 m et large de 13 m : longue ligne droite, virage rapide, chicane, épingle et courbes en S. Seize portes ponctuent le tracé ; chaque porte rapporte 25 points et chaque tour 100 points de plus. Des bordures de piste (vibreurs) retiennent les voitures tout le long du tracé, et quatre îles occupent le centre.
+- **Méga karting** : la plus grande arène, avec un rayon de 74 m. Elle contient un vrai circuit de karting, long de 344 m et large de 13 m, qui occupe presque toute la surface (il s’étend de 26 m à 72 m du centre, jusqu’à 3 m de la paroi) : longue ligne droite, virage rapide, chicane, épingle et courbes en S. Seize portes ponctuent le tracé ; chaque porte rapporte 25 points et chaque tour 100 points de plus. Des bordures de piste (vibreurs) retiennent les voitures tout le long du tracé ; six îles occupent le centre et seize plots marquent le tour de l’arène.
 
 Sur les circuits, les portes et les bords de piste suivent le tracé (cercle, ovale ou tracé sinueux de karting). Sur le Méga karting, le tracé est une courbe fermée définie par des points de contrôle, et les bordures servent de barrières : une voiture ne peut pas couper à travers le centre. Les voitures rebondissent contre les obstacles comme contre la paroi, mais sans marquer de points. L’ordinateur sait aussi les éviter et, sur les circuits, il suit le sens imposé et franchit les portes comme vous.
 

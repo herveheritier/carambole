@@ -428,6 +428,9 @@
       this.keys = { up: false, down: false, left: false, right: false, boost: false };
       this.touch = { up: false, down: false, left: false, right: false, boost: false };
       this.touchButtons = Array.prototype.slice.call(document.querySelectorAll('.touch-btn'));
+      this.pad = { steer: 0, gas: 0, brake: 0, boost: false };
+      this.padStart = false;
+      this.padConnected = false;
 
       this.camera = { eye: [0, 15, 29], target: [0, 1.2, 0], fov: 54 };
       this.camPos = [0, 15, 29];
@@ -964,15 +967,96 @@
       for (let i = 0; i < this.touchButtons.length; i++) {
         this.touchButtons[i].classList.remove('active');
       }
+      this.pad.steer = 0;
+      this.pad.gas = 0;
+      this.pad.brake = 0;
+      this.pad.boost = false;
     }
 
     readPlayerInput() {
-      const k = this.keys, t = this.touch;
+      const k = this.keys, t = this.touch, p = this.pad;
+      const keyThrottle = ((k.up || t.up) ? 1 : 0) - ((k.down || t.down) ? 1 : 0);
+      const keySteer = ((k.left || t.left) ? 1 : 0) - ((k.right || t.right) ? 1 : 0);
       return {
-        throttle: ((k.up || t.up) ? 1 : 0) - ((k.down || t.down) ? 1 : 0),
-        steer: ((k.left || t.left) ? 1 : 0) - ((k.right || t.right) ? 1 : 0),
-        boost: !!(k.boost || t.boost)
+        throttle: keyThrottle !== 0 ? keyThrottle : M.clamp(p.gas - p.brake, -1, 1),
+        steer: keySteer !== 0 ? keySteer : p.steer,
+        boost: !!(k.boost || t.boost || p.boost)
       };
+    }
+
+    /* ---------------- Manette ---------------- */
+
+    pollGamepad() {
+      const nav = global.navigator;
+      if (!nav || typeof nav.getGamepads !== 'function') return;
+      let list = null;
+      try { list = nav.getGamepads(); } catch (err) { return; }
+      let active = null;
+      for (let i = 0; list && i < list.length; i++) {
+        if (list[i] && list[i].connected !== false) { active = list[i]; break; }
+      }
+      const pad = this.pad;
+      if (!active) {
+        this.padConnected = false;
+        this.padStart = false;
+        pad.steer = 0;
+        pad.gas = 0;
+        pad.brake = 0;
+        pad.boost = false;
+        return;
+      }
+      this.padConnected = true;
+
+      const buttons = active.buttons || [];
+      const axes = active.axes || [];
+      const btn = function (i) {
+        const b = buttons[i];
+        if (!b) return 0;
+        return typeof b === 'object' ? (b.value || 0) : (b ? 1 : 0);
+      };
+      const dead = function (v) {
+        if (Math.abs(v) < 0.16) return 0;
+        return M.clamp((v - Math.sign(v) * 0.16) / 0.84, -1, 1);
+      };
+
+      // Stick gauche : X pour tourner (gauche = négatif), Y pour avancer / reculer (haut = négatif).
+      const sx = dead(axes[0] || 0);
+      const sy = dead(axes[1] || 0);
+
+      let steer = -sx;
+      if (btn(14) > 0.5) steer = 1;
+      else if (btn(15) > 0.5) steer = -1;
+
+      // Gâchette droite (7), A (0) ou croix haut (12) pour accélérer.
+      // Gâchette gauche (6), B (1) ou croix bas (13) pour freiner / reculer.
+      let gas = Math.max(btn(7), btn(0));
+      let brake = Math.max(btn(6), btn(1));
+      if (sy < 0) gas = Math.max(gas, -sy);
+      else if (sy > 0) brake = Math.max(brake, sy);
+      if (btn(12) > 0.5) gas = 1;
+      if (btn(13) > 0.5) brake = 1;
+
+      pad.steer = M.clamp(steer, -1, 1);
+      pad.gas = M.clamp(gas, 0, 1);
+      pad.brake = M.clamp(brake, 0, 1);
+      // Turbo : gâchette droite haute RB (5) ou X / carré (2).
+      pad.boost = btn(5) > 0.5 || btn(2) > 0.5;
+
+      // Bouton Start (9) : démarrer, mettre en pause ou reprendre.
+      const startDown = btn(9) > 0.5;
+      if (startDown && !this.padStart) this.onGamepadStart();
+      this.padStart = startDown;
+    }
+
+    onGamepadStart() {
+      if (this.settingsOpen) return;
+      if (this.state === 'menu' || this.state === 'ended') {
+        this.startRound();
+      } else if (this.state === 'playing') {
+        this.pauseGame();
+      } else if (this.state === 'paused') {
+        this.resumeGame();
+      }
     }
 
     /* ---------------- Déroulement d'une manche ---------------- */
@@ -1282,6 +1366,7 @@
 
       this.time += dt;
       this.trackPerformance(dt);
+      this.pollGamepad();
 
       if (this.state === 'countdown') {
         this.updateCountdown(dt);

@@ -32,6 +32,18 @@ Le jeu est déployé automatiquement sur GitHub Pages à chaque envoi sur la bra
 
 Sur téléphone et tablette, des boutons tactiles apparaissent en bas de l’écran : gauche, droite, avant, arrière et turbo.
 
+Une manette branchée (Xbox, PlayStation, Switch ou autre manette compatible avec le navigateur) est aussi reconnue. Branchez-la puis touchez un bouton pour l’activer :
+
+| Action | Manette |
+| --- | --- |
+| Conduire | Stick gauche ou croix directionnelle |
+| Accélérer | Gâchette droite (RT), `A` ou croix haut |
+| Freiner / reculer | Gâchette gauche (LT), `B` ou croix bas |
+| Turbo | Gâchette haute droite (RB) ou `X` |
+| Démarrer / pause / reprendre | `Start` |
+
+Le stick gauche permet de doser la direction et l’accélération. Le clavier et les boutons tactiles restent prioritaires quand vous les utilisez en même temps.
+
 ## Règles
 
 - Une manche dure **90 secondes**, contre **5 adversaires** pilotés par l’ordinateur.

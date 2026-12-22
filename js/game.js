@@ -357,7 +357,7 @@
         error: $('webgl-error'),
         qualityNote: $('quality-note'),
         deviceNote: $('device-note'),
-        lockLandscape: $('lock-landscape'),
+        horizontalView: $('horizontal-view'),
         arenaNote: $('arena-note'),
         raceHud: $('race-hud'),
         raceLap: $('race-lap'),
@@ -441,14 +441,17 @@
         listening: false,
         asking: false,
         neutral: null,
+        neutralRoll: null,
+        roll: 0,
         smooth: 0,
         steer: 0
       };
 
-      this.camera = { eye: [0, 15, 29], target: [0, 1.2, 0], fov: 54 };
+      this.camera = { eye: [0, 15, 29], target: [0, 1.2, 0], fov: 54, roll: 0 };
       this.camPos = [0, 15, 29];
       this.camTarget = [0, 1.2, 0];
       this.camFov = 54;
+      this.cameraRoll = 0;
       this.shake = 0;
       this.snapCamera = false;
 
@@ -471,7 +474,7 @@
       this.hardwareMemory = nav.deviceMemory || 0;
       this.detectedTier = this.detectTier();
       this.qualityMode = this.loadQualityMode();
-      this.lockLandscape = this.loadLockLandscape();
+      this.horizontalView = this.loadHorizontalView();
       this.activeTier = this.detectedTier;
       this.autoScale = 1;
       this.adaptTimer = 0;
@@ -494,7 +497,7 @@
       this.bindUI();
       this.bindInput();
       this.applyQuality();
-      this.applyOrientationLock();
+      this.applyHorizontalView();
       this.syncArenaUI();
 
       this.resetRound();
@@ -669,57 +672,34 @@
 
     saveQualityMode() {
       try {
-        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, lockLandscape: this.lockLandscape }));
+        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, horizontalView: this.horizontalView }));
       } catch (err) { /* stockage indisponible */ }
     }
 
-    loadLockLandscape() {
+    loadHorizontalView() {
       try {
         const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
         if (raw) {
           const data = JSON.parse(raw);
-          return !!(data && data.lockLandscape);
+          return !!(data && data.horizontalView);
         }
       } catch (err) { /* stockage indisponible */ }
       return false;
     }
 
-    setLockLandscape(on) {
+    setHorizontalView(on) {
       on = !!on;
-      if (on === this.lockLandscape) return;
-      this.lockLandscape = on;
+      if (on === this.horizontalView) return;
+      this.horizontalView = on;
       this.saveQualityMode();
-      this.applyOrientationLock();
+      this.applyHorizontalView();
       this.audio.resume();
       this.audio.click();
     }
 
-    // L'orientation reste horizontale : verrouillage natif si possible, sinon rotation CSS en portrait.
-    applyOrientationLock() {
-      const on = !!this.lockLandscape;
-      if (document.body) document.body.classList.toggle('force-landscape', on);
-      if (this.dom.lockLandscape) this.dom.lockLandscape.checked = on;
-      const so = global.screen && global.screen.orientation;
-      if (!so) return;
-      if (on) {
-        if (typeof so.lock === 'function') {
-          try {
-            const p = so.lock('landscape');
-            if (p && typeof p.catch === 'function') p.catch(function () { /* repli CSS */ });
-          } catch (err) { /* repli CSS */ }
-        }
-      } else if (typeof so.unlock === 'function') {
-        try { so.unlock(); } catch (err) { /* rien à déverrouiller */ }
-      }
-    }
-
-    // Vrai quand l'application est tournée par CSS (l'écran physique reste en portrait).
-    isCssLandscape() {
-      if (!this.lockLandscape || !document.body || !document.body.classList.contains('force-landscape')) return false;
-      if (typeof global.matchMedia === 'function') {
-        try { return global.matchMedia('(orientation: portrait)').matches; } catch (err) { /* ignore */ }
-      }
-      return global.innerHeight > global.innerWidth;
+    // La caméra compense le roulis de l'appareil pour garder toujours la même vue.
+    applyHorizontalView() {
+      if (this.dom.horizontalView) this.dom.horizontalView.checked = !!this.horizontalView;
     }
 
     loadArenaId() {
@@ -883,9 +863,9 @@
         })(this.arenaRadios[i]);
       }
 
-      if (this.dom.lockLandscape) {
-        this.dom.lockLandscape.addEventListener('change', function () {
-          self.setLockLandscape(self.dom.lockLandscape.checked);
+      if (this.dom.horizontalView) {
+        this.dom.horizontalView.addEventListener('change', function () {
+          self.setHorizontalView(self.dom.horizontalView.checked);
         });
       }
 
@@ -1079,7 +1059,10 @@
       if (this.gyro) {
         this.gyro.steer = 0;
         this.gyro.neutral = null;
+        this.gyro.neutralRoll = null;
       }
+      this.cameraRoll = 0;
+      if (this.camera) this.camera.roll = 0;
     }
 
     readPlayerInput() {
@@ -1139,14 +1122,19 @@
       const so = global.screen && global.screen.orientation;
       if (so && typeof so.angle === 'number') angle = so.angle;
       else if (typeof global.orientation === 'number') angle = global.orientation;
-      // Application tournée par CSS : l'écran physique est encore en portrait, on ajoute un quart de tour.
-      if (this.isCssLandscape()) angle += 90;
       const a = angle * DEG;
-      // Gravité projetée sur l'axe gauche-droite de l'écran : positif quand le côté droit penche.
-      const tilt = Math.cos(beta) * Math.sin(gamma) * Math.cos(a) + Math.sin(beta) * Math.sin(a);
+      // Gravité projetée sur les axes de l'écran : x vers la droite, y vers le haut.
+      const gx = Math.cos(beta) * Math.sin(gamma) * Math.cos(a) + Math.sin(beta) * Math.sin(a);
+      const gy = Math.cos(beta) * Math.sin(gamma) * Math.sin(a) - Math.sin(beta) * Math.cos(a);
+      const tilt = gx;
+      // Roulis de l'appareil autour de l'axe de visée : 0 quand l'écran est droit.
+      const flat = Math.hypot(gx, gy);
+      const roll = Math.atan2(gx, -gy);
       if (g.neutral === null) {
         g.smooth = tilt;
         g.neutral = tilt;
+        g.neutralRoll = roll;
+        g.roll = roll;
         g.steer = 0;
         return;
       }
@@ -1155,6 +1143,8 @@
       const mag = M.clamp((Math.abs(v) - 0.12) / 0.42, 0, 1);
       // Le jeu utilise un steer positif pour tourner à gauche.
       g.steer = v > 0 ? -mag : mag;
+      // Téléphone trop à plat : le roulis n'est pas fiable, on garde la dernière valeur.
+      if (flat > 0.2) g.roll = roll;
     }
 
     /* ---------------- Manette ---------------- */
@@ -1564,6 +1554,7 @@
         this.shake *= Math.exp(-7 * dt);
         if (this.shake < 0.002) this.shake = 0;
         this.updateCamera(dt);
+        this.updateCameraRoll(dt);
       }
 
       this.updateHud();
@@ -2522,6 +2513,18 @@
     }
 
     /* ---------------- Caméra ---------------- */
+
+    updateCameraRoll(dt) {
+      let target = 0;
+      const g = this.gyro;
+      if (this.horizontalView && g && g.listening && g.neutral !== null && g.neutralRoll !== null) {
+        // Compensation limitée pour éviter une vue à l'envers.
+        target = M.clamp(M.wrapAngle(g.roll - g.neutralRoll), -0.6, 0.6);
+      }
+      this.cameraRoll += (target - this.cameraRoll) * (1 - Math.exp(-9 * dt));
+      if (Math.abs(this.cameraRoll) < 0.0005) this.cameraRoll = 0;
+      this.camera.roll = this.cameraRoll;
+    }
 
     updateCamera(dt) {
       if (this.state === 'menu') {

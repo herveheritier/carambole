@@ -30,7 +30,7 @@ Le jeu est déployé automatiquement sur GitHub Pages à chaque envoi sur la bra
 | Couper le son | `M` |
 | Démarrer / rejouer | `Entrée` ou `Espace` depuis le menu ou les résultats |
 
-Sur téléphone et tablette, des boutons tactiles apparaissent en bas de l’écran : gauche, droite, avant, arrière et turbo.
+Sur téléphone et tablette, des boutons tactiles apparaissent en bas de l’écran : gauche, droite, arrière et un bouton combiné accélérateur / turbo. Touchez la moitié gauche du bouton pour accélérer, la moitié droite pour accélérer avec le turbo ; vous pouvez glisser le doigt d’un côté à l’autre.
 
 Quand l’appareil a un gyroscope, inclinez-le à gauche ou à droite pour tourner. La position au début de la manche sert de point neutre. Le clavier, les boutons tactiles et la manette restent prioritaires.
 
@@ -82,7 +82,7 @@ Le bouton **Paramètres** du menu principal ouvre un écran pour équilibrer per
 
 Le choix est enregistré dans le navigateur (`localStorage`) et s’applique immédiatement. `Échap` referme l’écran.
 
-Sur mobile, l’option **Affichage horizontal** garde le jeu à l’horizontal, même quand vous inclinez l’appareil pour tourner avec le gyroscope. Le jeu essaie de verrouiller l’orientation du navigateur, puis tourne l’affichage par CSS si le navigateur refuse. Le choix reste mémorisé.
+Sur mobile, l’option **Affichage horizontal** fait que la caméra compense l’inclinaison de l’appareil quand vous tournez avec le gyroscope : le décor reste droit et la vue ne change pas. La position au début de la manche sert de point neutre. Le choix reste mémorisé.
 
 ## Technique
 

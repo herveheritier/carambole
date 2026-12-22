@@ -1070,7 +1070,27 @@
       const aspect = this.canvas.width / this.canvas.height;
       const fovRad = cam.fov * Math.PI / 180;
       const proj = M.perspective(fovRad, aspect, 0.1, 190);
-      const view = M.lookAt(cam.eye, cam.target, [0, 1, 0]);
+      // Inclinaison de la caméra autour de l'axe de visée (compensation du roulis mobile).
+      let camUp = [0, 1, 0];
+      const roll = cam.roll || 0;
+      if (roll) {
+        let fx = cam.target[0] - cam.eye[0], fy = cam.target[1] - cam.eye[1], fz = cam.target[2] - cam.eye[2];
+        const fl = Math.hypot(fx, fy, fz) || 1;
+        fx /= fl; fy /= fl; fz /= fl;
+        // droite = forward x up
+        let rx = fy * camUp[2] - fz * camUp[1];
+        let ry = fz * camUp[0] - fx * camUp[2];
+        let rz = fx * camUp[1] - fy * camUp[0];
+        const rl = Math.hypot(rx, ry, rz) || 1;
+        rx /= rl; ry /= rl; rz /= rl;
+        const c = Math.cos(roll), s = Math.sin(roll);
+        camUp = [
+          camUp[0] * c + rx * s,
+          camUp[1] * c + ry * s,
+          camUp[2] * c + rz * s
+        ];
+      }
+      const view = M.lookAt(cam.eye, cam.target, camUp);
       this.viewProj = M.mul(proj, view);
       this.camPos = cam.eye;
       this.time = scene.time;

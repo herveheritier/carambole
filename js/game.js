@@ -996,8 +996,10 @@
       const keyThrottle = ((k.up || t.up) ? 1 : 0) - ((k.down || t.down) ? 1 : 0);
       const keySteer = ((k.left || t.left) ? 1 : 0) - ((k.right || t.right) ? 1 : 0);
       const gyroSteer = this.gyro && this.gyro.listening ? this.gyro.steer : 0;
+      // Sur mobile, le bouton Turbo fait aussi accélérer.
+      const touchThrottle = t.boost ? 1 : (keyThrottle !== 0 ? keyThrottle : M.clamp(p.gas - p.brake, -1, 1));
       return {
-        throttle: keyThrottle !== 0 ? keyThrottle : M.clamp(p.gas - p.brake, -1, 1),
+        throttle: touchThrottle,
         steer: keySteer !== 0 ? keySteer : (p.steer !== 0 ? p.steer : gyroSteer),
         boost: !!(k.boost || t.boost || p.boost)
       };

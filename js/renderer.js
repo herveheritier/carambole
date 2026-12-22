@@ -396,7 +396,8 @@
         beams: 6,
         particles: 1,
         decor: true,
-        wireframe: false
+        wireframe: false,
+        lowPoly: false
       };
 
       this.sky = this._makeProgram(VERT_SKY, FRAG_SKY, [
@@ -419,7 +420,8 @@
         ['aSize', 2]
       ], ['uViewProj', 'uPointScale']);
 
-      this.meshes = {
+      // Deux jeux de maillages : détaillé et bas polygones (moins de segments).
+      this.meshesHigh = {
         box: this._makeMesh(buildBox()),
         cylinder: this._makeMesh(buildCylinder(24, 1, 1, false, true)),
         wall: this._makeMesh(buildCylinder(80, 1, 1, true, false)),
@@ -429,6 +431,17 @@
         ring: this._makeMesh(buildTorus(64, 8, 0.012)),
         disk: this._makeMesh(buildDisk(96), true)
       };
+      this.meshesLow = {
+        box: this._makeMesh(buildBox()),
+        cylinder: this._makeMesh(buildCylinder(10, 1, 1, false, true)),
+        wall: this._makeMesh(buildCylinder(28, 1, 1, true, false)),
+        beam: this._makeMesh(buildCylinder(8, 1, 0.08, false, false)),
+        sphere: this._makeMesh(buildSphere(6, 8)),
+        torus: this._makeMesh(buildTorus(16, 6, 0.12)),
+        ring: this._makeMesh(buildTorus(24, 4, 0.012)),
+        disk: this._makeMesh(buildDisk(32), true)
+      };
+      this.meshes = this.meshesHigh;
 
       this.skyBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, this.skyBuffer);
@@ -456,6 +469,10 @@
       if (o.particles !== undefined) q.particles = o.particles;
       if (o.decor !== undefined) q.decor = !!o.decor;
       if (o.wireframe !== undefined) q.wireframe = !!o.wireframe;
+      if (o.lowPoly !== undefined) {
+        q.lowPoly = !!o.lowPoly;
+        this.meshes = q.lowPoly ? this.meshesLow : this.meshesHigh;
+      }
       if (q.wireframe) this._ensureWireLines();
     }
 
@@ -715,7 +732,9 @@
 
     // Maillages du tracé libre : construits une fois par tracé, puis réutilisés.
     _trackMeshes(track) {
-      const key = track.count + ':' + track.length.toFixed(2) + ':' + track.halfSpan;
+      const low = this.quality.lowPoly;
+      const step = low ? 2 : 1;
+      const key = (low ? 'low:' : 'full:') + track.count + ':' + track.length.toFixed(2) + ':' + track.halfSpan;
       if (this.trackCache && this.trackCache.key === key) return this.trackCache;
       const half = track.halfSpan;
       const n = track.count;
@@ -744,13 +763,14 @@
       const kerbB = new MeshBuilder();
       const dash = new MeshBuilder();
       const start = new MeshBuilder();
-      for (let i = 0; i < n; i++) {
-        const f0 = pts[i], f1 = pts[(i + 1) % n];
+      for (let i = 0; i < n; i += step) {
+        const f0 = pts[i], f1 = pts[(i + step) % n];
+        const seg = i / step;
         push(surface, f0, f1, -(half + 0.75), half + 0.75, 0.02);
-        const kb = (i >> 1) % 2 === 0 ? kerbA : kerbB;
+        const kb = (seg >> 1) % 2 === 0 ? kerbA : kerbB;
         push(kb, f0, f1, half - 0.35, half + 0.75, 0.05);
         push(kb, f0, f1, -(half + 0.75), -(half - 0.35), 0.05);
-        if (i % 5 === 0) push(dash, f0, f1, -0.085, 0.085, 0.045);
+        if (seg % 5 === 0) push(dash, f0, f1, -0.085, 0.085, 0.045);
       }
       // Ligne de départ en damier, sur deux rangs et douze colonnes.
       const cols = 12;

@@ -26,19 +26,21 @@
 
   const QUALITY_STORAGE_KEY = 'carambole.settings.v1';
   const QUALITY_PROFILES = {
-    low: { dprCap: 1, scale: 0.7, shadows: false, halos: true, beams: 0, particles: 0.35, decor: false, wireframe: false },
-    wire: { dprCap: 1, scale: 0.6, shadows: false, halos: false, beams: 0, particles: 0, decor: false, wireframe: true },
-    medium: { dprCap: 1.5, scale: 1, shadows: true, halos: true, beams: 3, particles: 0.7, decor: true, wireframe: false },
-    high: { dprCap: 2, scale: 1.25, shadows: true, halos: true, beams: 6, particles: 1, decor: true, wireframe: false }
+    low: { dprCap: 1, scale: 0.7, shadows: false, halos: true, beams: 0, particles: 0.35, decor: false, wireframe: false, lowPoly: false },
+    lowpoly: { dprCap: 1, scale: 0.55, shadows: false, halos: true, beams: 0, particles: 0.2, decor: false, wireframe: false, lowPoly: true },
+    wire: { dprCap: 1, scale: 0.6, shadows: false, halos: false, beams: 0, particles: 0, decor: false, wireframe: true, lowPoly: false },
+    medium: { dprCap: 1.5, scale: 1, shadows: true, halos: true, beams: 3, particles: 0.7, decor: true, wireframe: false, lowPoly: false },
+    high: { dprCap: 2, scale: 1.25, shadows: true, halos: true, beams: 6, particles: 1, decor: true, wireframe: false, lowPoly: false }
   };
   const QUALITY_NOTES = {
     auto: 'Le jeu choisit tout seul le réglage selon la puissance de votre machine, puis ajuste la finesse d’image en direct pour garder un rythme fluide.',
     low: 'Résolution réduite, sans ombres ni faisceaux lumineux. À choisir si le jeu manque de fluidité.',
+    lowpoly: 'Mode bas polygones : les objets sont simplifiés (moins de facettes), avec une résolution réduite et sans ombres ni faisceaux. Plus fluide que le mode Performance.',
     wire: 'Mode fil de fer : seules les arêtes des objets sont tracées, les faces cachées sont masquées. C’est l’affichage le plus léger, pour les machines les moins puissantes.',
     medium: 'Bon équilibre : résolution normale, ombres et quelques faisceaux lumineux.',
     high: 'Image plus fine, toutes les ombres, les halos et les faisceaux lumineux.'
   };
-  const TIER_LABELS = { low: 'Performance', wire: 'Fil de fer', medium: 'Équilibré', high: 'Qualité' };
+  const TIER_LABELS = { low: 'Performance', lowpoly: 'Bas polygones', wire: 'Fil de fer', medium: 'Équilibré', high: 'Qualité' };
 
   function ringPosts(radius, count, offset, r, colors) {
     const list = [];
@@ -433,6 +435,14 @@
       this.pad = { steer: 0, gas: 0, brake: 0, boost: false };
       this.padStart = false;
       this.padConnected = false;
+      this.gyro = {
+        available: typeof global.DeviceOrientationEvent !== 'undefined',
+        listening: false,
+        asking: false,
+        neutral: null,
+        smooth: 0,
+        steer: 0
+      };
 
       this.camera = { eye: [0, 15, 29], target: [0, 1.2, 0], fov: 54 };
       this.camPos = [0, 15, 29];
@@ -708,7 +718,8 @@
         beams: base.beams,
         particles: base.particles,
         decor: base.decor,
-        wireframe: !!base.wireframe
+        wireframe: !!base.wireframe,
+        lowPoly: !!base.lowPoly
       });
       this.syncQualityUI();
     }
@@ -974,17 +985,81 @@
       this.pad.gas = 0;
       this.pad.brake = 0;
       this.pad.boost = false;
+      if (this.gyro) {
+        this.gyro.steer = 0;
+        this.gyro.neutral = null;
+      }
     }
 
     readPlayerInput() {
       const k = this.keys, t = this.touch, p = this.pad;
       const keyThrottle = ((k.up || t.up) ? 1 : 0) - ((k.down || t.down) ? 1 : 0);
       const keySteer = ((k.left || t.left) ? 1 : 0) - ((k.right || t.right) ? 1 : 0);
+      const gyroSteer = this.gyro && this.gyro.listening ? this.gyro.steer : 0;
       return {
         throttle: keyThrottle !== 0 ? keyThrottle : M.clamp(p.gas - p.brake, -1, 1),
-        steer: keySteer !== 0 ? keySteer : p.steer,
+        steer: keySteer !== 0 ? keySteer : (p.steer !== 0 ? p.steer : gyroSteer),
         boost: !!(k.boost || t.boost || p.boost)
       };
+    }
+
+    /* ---------------- Gyroscope ---------------- */
+
+    requestGyro() {
+      const g = this.gyro;
+      if (!g || !g.available || g.listening || g.asking) return;
+      const DOE = global.DeviceOrientationEvent;
+      if (!DOE) return;
+      const self = this;
+      // iOS demande l'accord de l'utilisateur, depuis un geste (clic, touche).
+      if (typeof DOE.requestPermission === 'function') {
+        let req;
+        try { req = DOE.requestPermission(); } catch (err) { return; }
+        if (!req || typeof req.then !== 'function') return;
+        g.asking = true;
+        req.then(function (res) {
+          self.gyro.asking = false;
+          if (res === 'granted') self.startGyro();
+        }).catch(function () { self.gyro.asking = false; });
+      } else {
+        this.startGyro();
+      }
+    }
+
+    startGyro() {
+      const g = this.gyro;
+      if (!g || g.listening) return;
+      g.listening = true;
+      g.neutral = null;
+      const self = this;
+      global.addEventListener('deviceorientation', function (e) { self.onDeviceOrientation(e); });
+    }
+
+    onDeviceOrientation(e) {
+      const g = this.gyro;
+      if (!g || !g.listening) return;
+      if (typeof e.beta !== 'number' || typeof e.gamma !== 'number') return;
+      const DEG = Math.PI / 180;
+      const beta = e.beta * DEG;
+      const gamma = e.gamma * DEG;
+      let angle = 0;
+      const so = global.screen && global.screen.orientation;
+      if (so && typeof so.angle === 'number') angle = so.angle;
+      else if (typeof global.orientation === 'number') angle = global.orientation;
+      const a = angle * DEG;
+      // Gravité projetée sur l'axe gauche-droite de l'écran : positif quand le côté droit penche.
+      const tilt = Math.cos(beta) * Math.sin(gamma) * Math.cos(a) + Math.sin(beta) * Math.sin(a);
+      if (g.neutral === null) {
+        g.smooth = tilt;
+        g.neutral = tilt;
+        g.steer = 0;
+        return;
+      }
+      g.smooth += (tilt - g.smooth) * 0.25;
+      const v = g.smooth - g.neutral;
+      const mag = M.clamp((Math.abs(v) - 0.12) / 0.42, 0, 1);
+      // Le jeu utilise un steer positif pour tourner à gauche.
+      g.steer = v > 0 ? -mag : mag;
     }
 
     /* ---------------- Manette ---------------- */
@@ -1173,6 +1248,7 @@
       this.audio.click();
       this.audio.startEngine();
       this.clearInputs();
+      this.requestGyro();
 
       this.resetRound();
       this.state = 'countdown';
@@ -1230,6 +1306,7 @@
     resumeGame() {
       if (this.state !== 'paused') return;
       this.clearInputs();
+      this.requestGyro();
       this.state = 'playing';
       this.dom.pause.classList.add('hidden');
       if (this.hudVisible) this.dom.touchControls.classList.remove('hidden');

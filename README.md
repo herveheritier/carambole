@@ -32,6 +32,8 @@ Le jeu est déployé automatiquement sur GitHub Pages à chaque envoi sur la bra
 
 Sur téléphone et tablette, des boutons tactiles apparaissent en bas de l’écran : gauche, droite, avant, arrière et turbo.
 
+Quand l’appareil a un gyroscope, inclinez-le à gauche ou à droite pour tourner. La position au début de la manche sert de point neutre. Le clavier, les boutons tactiles et la manette restent prioritaires.
+
 Une manette branchée (Xbox, PlayStation, Switch ou autre manette compatible avec le navigateur) est aussi reconnue. Branchez-la puis touchez un bouton pour l’activer :
 
 | Action | Manette |
@@ -75,6 +77,7 @@ Le bouton **Paramètres** du menu principal ouvre un écran pour équilibrer per
 
 - **Automatique** : le jeu estime la puissance de la machine (cœurs, mémoire, mobile) et ajuste la résolution en direct selon la fluidité mesurée.
 - **Performance**, **Équilibré**, **Qualité** : profils fixes qui changent la résolution de rendu, les ombres, les halos, les faisceaux lumineux, les panneaux décoratifs et le nombre de particules.
+- **Bas polygones** : comme Performance, mais les objets sont simplifiés (moins de segments pour les cylindres, sphères, anneaux et le tracé du circuit). Pour les machines très limitées.
 - **Fil de fer** : mode le plus léger, pour les machines les moins puissantes. Seules les arêtes des objets sont tracées, les faces cachées sont masquées. Il n’y a ni ombres, ni halos, ni faisceaux, ni particules, et la résolution est réduite.
 
 Le choix est enregistré dans le navigateur (`localStorage`) et s’applique immédiatement. `Échap` referme l’écran.

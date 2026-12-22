@@ -357,6 +357,7 @@
         error: $('webgl-error'),
         qualityNote: $('quality-note'),
         deviceNote: $('device-note'),
+        lockLandscape: $('lock-landscape'),
         arenaNote: $('arena-note'),
         raceHud: $('race-hud'),
         raceLap: $('race-lap'),
@@ -470,6 +471,7 @@
       this.hardwareMemory = nav.deviceMemory || 0;
       this.detectedTier = this.detectTier();
       this.qualityMode = this.loadQualityMode();
+      this.lockLandscape = this.loadLockLandscape();
       this.activeTier = this.detectedTier;
       this.autoScale = 1;
       this.adaptTimer = 0;
@@ -492,6 +494,7 @@
       this.bindUI();
       this.bindInput();
       this.applyQuality();
+      this.applyOrientationLock();
       this.syncArenaUI();
 
       this.resetRound();
@@ -666,8 +669,57 @@
 
     saveQualityMode() {
       try {
-        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId }));
+        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, lockLandscape: this.lockLandscape }));
       } catch (err) { /* stockage indisponible */ }
+    }
+
+    loadLockLandscape() {
+      try {
+        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          return !!(data && data.lockLandscape);
+        }
+      } catch (err) { /* stockage indisponible */ }
+      return false;
+    }
+
+    setLockLandscape(on) {
+      on = !!on;
+      if (on === this.lockLandscape) return;
+      this.lockLandscape = on;
+      this.saveQualityMode();
+      this.applyOrientationLock();
+      this.audio.resume();
+      this.audio.click();
+    }
+
+    // L'orientation reste horizontale : verrouillage natif si possible, sinon rotation CSS en portrait.
+    applyOrientationLock() {
+      const on = !!this.lockLandscape;
+      if (document.body) document.body.classList.toggle('force-landscape', on);
+      if (this.dom.lockLandscape) this.dom.lockLandscape.checked = on;
+      const so = global.screen && global.screen.orientation;
+      if (!so) return;
+      if (on) {
+        if (typeof so.lock === 'function') {
+          try {
+            const p = so.lock('landscape');
+            if (p && typeof p.catch === 'function') p.catch(function () { /* repli CSS */ });
+          } catch (err) { /* repli CSS */ }
+        }
+      } else if (typeof so.unlock === 'function') {
+        try { so.unlock(); } catch (err) { /* rien à déverrouiller */ }
+      }
+    }
+
+    // Vrai quand l'application est tournée par CSS (l'écran physique reste en portrait).
+    isCssLandscape() {
+      if (!this.lockLandscape || !document.body || !document.body.classList.contains('force-landscape')) return false;
+      if (typeof global.matchMedia === 'function') {
+        try { return global.matchMedia('(orientation: portrait)').matches; } catch (err) { /* ignore */ }
+      }
+      return global.innerHeight > global.innerWidth;
     }
 
     loadArenaId() {
@@ -829,6 +881,12 @@
             if (radio.checked) self.setArenaId(radio.value);
           });
         })(this.arenaRadios[i]);
+      }
+
+      if (this.dom.lockLandscape) {
+        this.dom.lockLandscape.addEventListener('change', function () {
+          self.setLockLandscape(self.dom.lockLandscape.checked);
+        });
       }
 
       this.canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -1081,6 +1139,8 @@
       const so = global.screen && global.screen.orientation;
       if (so && typeof so.angle === 'number') angle = so.angle;
       else if (typeof global.orientation === 'number') angle = global.orientation;
+      // Application tournée par CSS : l'écran physique est encore en portrait, on ajoute un quart de tour.
+      if (this.isCssLandscape()) angle += 90;
       const a = angle * DEG;
       // Gravité projetée sur l'axe gauche-droite de l'écran : positif quand le côté droit penche.
       const tilt = Math.cos(beta) * Math.sin(gamma) * Math.cos(a) + Math.sin(beta) * Math.sin(a);

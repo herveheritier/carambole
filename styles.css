@@ -35,6 +35,21 @@ body {
   -webkit-user-select: none;
 }
 
+/* Affichage horizontal forcé : rotation de l'application quand l'écran est en portrait. */
+@media (orientation: portrait) {
+  body.force-landscape #app {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    width: 100vh;
+    height: 100vw;
+    width: 100dvh;
+    height: 100dvw;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+  }
+}
+
 button {
   font: inherit;
   color: inherit;
@@ -987,6 +1002,14 @@ kbd.wide {
   color: #c1c4e3;
   font-size: 0.8rem;
   line-height: 1.45;
+}
+
+.orientation-group {
+  margin-top: 18px;
+}
+
+.orientation-options {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .quality-note {

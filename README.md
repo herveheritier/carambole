@@ -82,6 +82,8 @@ Le bouton **Paramètres** du menu principal ouvre un écran pour équilibrer per
 
 Le choix est enregistré dans le navigateur (`localStorage`) et s’applique immédiatement. `Échap` referme l’écran.
 
+Sur mobile, l’option **Affichage horizontal** garde le jeu à l’horizontal, même quand vous inclinez l’appareil pour tourner avec le gyroscope. Le jeu essaie de verrouiller l’orientation du navigateur, puis tourne l’affichage par CSS si le navigateur refuse. Le choix reste mémorisé.
+
 ## Technique
 
 - `index.html` : structure de la page et interface (HUD, menus, commandes tactiles).

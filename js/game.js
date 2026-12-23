@@ -677,6 +677,10 @@
 
       // Qualité graphique : mode automatique ou profil imposé, mémorisé localement.
       this.settingsOpen = false;
+      // Menu principal masqué après une période sans activité clavier ou souris.
+      this.menuIdleDelay = 6000;
+      this.menuIdle = false;
+      this.lastActivity = performance.now();
       this.qualityRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="quality"]'));
       this.cameraRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="camera"]'));
       // Boutons d’information des paramètres : chaque commentaire reste masqué tant qu’on ne clique pas.
@@ -810,6 +814,36 @@
       for (let i = 0; i < keys.length; i++) {
         const key = keys[i];
         this.overlays[key].classList.toggle('hidden', key !== name);
+      }
+      if (name === 'menu') this.resetMenuIdle();
+      else if (this.menuIdle) this.setMenuIdle(false);
+    }
+
+    resetMenuIdle() {
+      this.lastActivity = performance.now();
+      this.setMenuIdle(false);
+    }
+
+    setMenuIdle(idle) {
+      idle = !!idle && this.state === 'menu' && !this.settingsOpen;
+      if (this.menuIdle === idle) return;
+      this.menuIdle = idle;
+      this.dom.menu.classList.toggle('menu-idle', idle);
+      if (idle && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    }
+
+    noteActivity() {
+      this.lastActivity = performance.now();
+      if (this.menuIdle) this.setMenuIdle(false);
+    }
+
+    updateMenuIdle() {
+      if (this.state !== 'menu' || this.settingsOpen) {
+        if (this.menuIdle) this.setMenuIdle(false);
+        return;
+      }
+      if (!this.menuIdle && performance.now() - this.lastActivity >= this.menuIdleDelay) {
+        this.setMenuIdle(true);
       }
     }
 
@@ -1764,6 +1798,11 @@
       global.addEventListener('keyup', function (e) {
         self.onKeyUp(e);
       });
+      const markActivity = function () { self.noteActivity(); };
+      global.addEventListener('mousemove', markActivity, { passive: true });
+      global.addEventListener('mousedown', markActivity, { passive: true });
+      global.addEventListener('wheel', markActivity, { passive: true });
+      global.addEventListener('touchstart', markActivity, { passive: true });
       global.addEventListener('blur', function () {
         self.clearInputs();
         if (self.state === 'playing') self.pauseGame();
@@ -1832,6 +1871,7 @@
     }
 
     onKeyDown(e) {
+      this.noteActivity();
       const c = e.code;
       const isStartKey = c === 'Enter' || c === 'NumpadEnter' || c === 'Space';
       const target = e.target;
@@ -2551,6 +2591,7 @@
       }
 
       this.updateHud();
+      this.updateMenuIdle();
 
       this.renderer.render({
         time: this.time,

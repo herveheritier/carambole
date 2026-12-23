@@ -151,121 +151,160 @@
         <fieldset class="quality-group">
           <legend>Qualité graphique</legend>
           <div class="quality-options">
-            <label class="quality-option">
-              <input type="radio" name="quality" value="auto" checked>
-              <span class="quality-box">
-                <span class="quality-name">Automatique</span>
-                <span class="quality-desc">Le jeu choisit selon la puissance de votre machine et s’adapte en direct.</span>
-              </span>
-            </label>
-            <label class="quality-option">
-              <input type="radio" name="quality" value="low">
-              <span class="quality-box">
-                <span class="quality-name">Performance</span>
-                <span class="quality-desc">Résolution réduite, sans ombres ni faisceaux. Pour les petites machines.</span>
-              </span>
-            </label>
-            <label class="quality-option">
-              <input type="radio" name="quality" value="lowpoly">
-              <span class="quality-box">
-                <span class="quality-name">Bas polygones</span>
-                <span class="quality-desc">Objets simplifiés avec moins de facettes. Plus fluide que Performance.</span>
-              </span>
-            </label>
-            <label class="quality-option">
-              <input type="radio" name="quality" value="wire">
-              <span class="quality-box">
-                <span class="quality-name">Fil de fer</span>
-                <span class="quality-desc">Affichage en lignes uniquement, sans faces cachées. Le plus léger, pour les machines les moins puissantes.</span>
-              </span>
-            </label>
-            <label class="quality-option">
-              <input type="radio" name="quality" value="medium">
-              <span class="quality-box">
-                <span class="quality-name">Équilibré</span>
-                <span class="quality-desc">Bon compromis : résolution normale, ombres et quelques faisceaux.</span>
-              </span>
-            </label>
-            <label class="quality-option">
-              <input type="radio" name="quality" value="high">
-              <span class="quality-box">
-                <span class="quality-name">Qualité</span>
-                <span class="quality-desc">Image plus fine, toutes les ombres, les halos et les faisceaux.</span>
-              </span>
-            </label>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="radio" name="quality" value="auto" checked>
+                <span class="quality-box">
+                  <span class="quality-name">Automatique</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Automatique" aria-expanded="false" aria-controls="info-quality-auto"><span aria-hidden="true">i</span></button>
+              <p id="info-quality-auto" class="quality-desc" hidden>Le jeu choisit selon la puissance de votre machine et s’adapte en direct.</p>
+            </div>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="radio" name="quality" value="low">
+                <span class="quality-box">
+                  <span class="quality-name">Performance</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Performance" aria-expanded="false" aria-controls="info-quality-low"><span aria-hidden="true">i</span></button>
+              <p id="info-quality-low" class="quality-desc" hidden>Résolution réduite, sans ombres ni faisceaux. Pour les petites machines.</p>
+            </div>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="radio" name="quality" value="lowpoly">
+                <span class="quality-box">
+                  <span class="quality-name">Bas polygones</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Bas polygones" aria-expanded="false" aria-controls="info-quality-lowpoly"><span aria-hidden="true">i</span></button>
+              <p id="info-quality-lowpoly" class="quality-desc" hidden>Objets simplifiés avec moins de facettes. Plus fluide que Performance.</p>
+            </div>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="radio" name="quality" value="wire">
+                <span class="quality-box">
+                  <span class="quality-name">Fil de fer</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Fil de fer" aria-expanded="false" aria-controls="info-quality-wire"><span aria-hidden="true">i</span></button>
+              <p id="info-quality-wire" class="quality-desc" hidden>Affichage en lignes uniquement, sans faces cachées. Le plus léger, pour les machines les moins puissantes.</p>
+            </div>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="radio" name="quality" value="medium">
+                <span class="quality-box">
+                  <span class="quality-name">Équilibré</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Équilibré" aria-expanded="false" aria-controls="info-quality-medium"><span aria-hidden="true">i</span></button>
+              <p id="info-quality-medium" class="quality-desc" hidden>Bon compromis : résolution normale, ombres et quelques faisceaux.</p>
+            </div>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="radio" name="quality" value="high">
+                <span class="quality-box">
+                  <span class="quality-name">Qualité</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Qualité" aria-expanded="false" aria-controls="info-quality-high"><span aria-hidden="true">i</span></button>
+              <p id="info-quality-high" class="quality-desc" hidden>Image plus fine, toutes les ombres, les halos et les faisceaux.</p>
+            </div>
           </div>
         </fieldset>
 
         <fieldset class="quality-group">
           <legend>Caméra</legend>
           <div class="quality-options">
-            <label class="quality-option">
-              <input type="radio" name="camera" value="pursuit" checked>
-              <span class="quality-box">
-                <span class="quality-name">Poursuite</span>
-                <span class="quality-desc">La caméra suit la voiture de près, derrière elle. C’est la vue par défaut.</span>
-              </span>
-            </label>
-            <label class="quality-option">
-              <input type="radio" name="camera" value="onboard">
-              <span class="quality-box">
-                <span class="quality-name">Capot</span>
-                <span class="quality-desc">Vue à la première personne, depuis l’avant de la voiture. Le champ est plus large pour bien voir la piste.</span>
-              </span>
-            </label>
-            <label class="quality-option">
-              <input type="radio" name="camera" value="far">
-              <span class="quality-box">
-                <span class="quality-name">Éloignée</span>
-                <span class="quality-desc">La caméra recule et monte pour voir plus de terrain autour de vous, notamment les obstacles.</span>
-              </span>
-            </label>
-            <label class="quality-option">
-              <input type="radio" name="camera" value="top">
-              <span class="quality-box">
-                <span class="quality-name">Plongée</span>
-                <span class="quality-desc">Vue du dessus, presque à la verticale : idéale pour repérer les adversaires et les circuits.</span>
-              </span>
-            </label>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="radio" name="camera" value="pursuit" checked>
+                <span class="quality-box">
+                  <span class="quality-name">Poursuite</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Poursuite" aria-expanded="false" aria-controls="info-camera-pursuit"><span aria-hidden="true">i</span></button>
+              <p id="info-camera-pursuit" class="quality-desc" hidden>La caméra suit la voiture de près, derrière elle. C’est la vue par défaut.</p>
+            </div>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="radio" name="camera" value="onboard">
+                <span class="quality-box">
+                  <span class="quality-name">Capot</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Capot" aria-expanded="false" aria-controls="info-camera-onboard"><span aria-hidden="true">i</span></button>
+              <p id="info-camera-onboard" class="quality-desc" hidden>Vue à la première personne, depuis l’avant de la voiture. Le champ est plus large pour bien voir la piste.</p>
+            </div>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="radio" name="camera" value="far">
+                <span class="quality-box">
+                  <span class="quality-name">Éloignée</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Éloignée" aria-expanded="false" aria-controls="info-camera-far"><span aria-hidden="true">i</span></button>
+              <p id="info-camera-far" class="quality-desc" hidden>La caméra recule et monte pour voir plus de terrain autour de vous, notamment les obstacles.</p>
+            </div>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="radio" name="camera" value="top">
+                <span class="quality-box">
+                  <span class="quality-name">Plongée</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Plongée" aria-expanded="false" aria-controls="info-camera-top"><span aria-hidden="true">i</span></button>
+              <p id="info-camera-top" class="quality-desc" hidden>Vue du dessus, presque à la verticale : idéale pour repérer les adversaires et les circuits.</p>
+            </div>
           </div>
         </fieldset>
 
         <fieldset class="quality-group">
           <legend>Caméra (mobile)</legend>
           <div class="quality-options">
-            <label class="quality-option">
-              <input type="checkbox" id="horizontal-view">
-              <span class="quality-box">
-                <span class="quality-name">Affichage horizontal</span>
-                <span class="quality-desc">La caméra compense l’inclinaison du téléphone quand vous tournez avec le gyroscope : le décor reste droit et la vue ne change pas. Le réglage s’applique tout de suite et reste mémorisé.</span>
-              </span>
-            </label>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="checkbox" id="horizontal-view">
+                <span class="quality-box">
+                  <span class="quality-name">Affichage horizontal</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Affichage horizontal" aria-expanded="false" aria-controls="info-horizontal-view"><span aria-hidden="true">i</span></button>
+              <p id="info-horizontal-view" class="quality-desc" hidden>La caméra compense l’inclinaison du téléphone quand vous tournez avec le gyroscope : le décor reste droit et la vue ne change pas. Le réglage s’applique tout de suite et reste mémorisé.</p>
+            </div>
           </div>
         </fieldset>
 
         <fieldset class="quality-group">
           <legend>Conduite</legend>
           <div class="quality-options">
-            <label class="quality-option">
-              <input type="checkbox" id="simulation-mode">
-              <span class="quality-box">
-                <span class="quality-name">Mode simulation</span>
-                <span class="quality-desc">L’accélérateur devient progressif pour tous les pilotes : plus vous l’enfoncez ou plus vous le maintenez, plus la vitesse monte, au-delà de la vitesse normale. Le niveau redescend quand vous relâchez. Les adversaires ont les mêmes capacités d’accélération que vous. Le réglage s’applique tout de suite et reste mémorisé.</span>
-              </span>
-            </label>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="checkbox" id="simulation-mode">
+                <span class="quality-box">
+                  <span class="quality-name">Mode simulation</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Mode simulation" aria-expanded="false" aria-controls="info-simulation-mode"><span aria-hidden="true">i</span></button>
+              <p id="info-simulation-mode" class="quality-desc" hidden>L’accélérateur devient progressif pour tous les pilotes : plus vous l’enfoncez ou plus vous le maintenez, plus la vitesse monte, au-delà de la vitesse normale. Le niveau redescend quand vous relâchez. Les adversaires ont les mêmes capacités d’accélération que vous. Le réglage s’applique tout de suite et reste mémorisé.</p>
+            </div>
           </div>
         </fieldset>
 
         <fieldset class="quality-group">
           <legend>Manette DualSense (gyroscope)</legend>
           <div class="quality-options">
-            <label class="quality-option">
-              <input type="checkbox" id="dualsense-gyro">
-              <span class="quality-box">
-                <span class="quality-name">Gyroscope DualSense</span>
-                <span class="quality-desc">Option : inclinez ou pivotez la manette pour tourner, selon l’axe choisi ci-dessous. La direction vient de l’accéléromètre : inclinez la manette. « Calibrer le gyroscope » mémorise l’inclinaison neutre ; le réglage reste enregistré. « Tester le gyroscope » affiche la direction et les valeurs de l’accéléromètre en direct pour vérifier le résultat. « Recentrer » choisit une nouvelle position neutre. La manette est aussi recentrée au début de chaque manche. Le stick, le clavier et les boutons tactiles restent prioritaires. Connexion par WebHID (Chrome, Edge ou Opera sur ordinateur, en HTTPS ou sur localhost).</span>
-              </span>
-            </label>
+            <div class="quality-item">
+              <label class="quality-option">
+                <input type="checkbox" id="dualsense-gyro">
+                <span class="quality-box">
+                  <span class="quality-name">Gyroscope DualSense</span>
+                </span>
+              </label>
+              <button type="button" class="info-btn" aria-label="Informations : Gyroscope DualSense" aria-expanded="false" aria-controls="info-dualsense-gyro"><span aria-hidden="true">i</span></button>
+              <p id="info-dualsense-gyro" class="quality-desc" hidden>Option : inclinez ou pivotez la manette pour tourner, selon l’axe choisi ci-dessous. La direction vient de l’accéléromètre : inclinez la manette. « Calibrer le gyroscope » mémorise l’inclinaison neutre ; le réglage reste enregistré. « Tester le gyroscope » affiche la direction et les valeurs de l’accéléromètre en direct pour vérifier le résultat. « Recentrer » choisit une nouvelle position neutre. La manette est aussi recentrée au début de chaque manche. Le stick, le clavier et les boutons tactiles restent prioritaires. Connexion par WebHID (Chrome, Edge ou Opera sur ordinateur, en HTTPS ou sur localhost).</p>
+            </div>
           </div>
           <div class="dualsense-row dualsense-field">
             <label for="dualsense-axis">Axe du gyroscope</label>

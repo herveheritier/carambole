@@ -613,6 +613,8 @@
       this.settingsOpen = false;
       this.qualityRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="quality"]'));
       this.cameraRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="camera"]'));
+      // Boutons d’information des paramètres : chaque commentaire reste masqué tant qu’on ne clique pas.
+      this.infoButtons = Array.prototype.slice.call(document.querySelectorAll('#settings .info-btn'));
       const nav = global.navigator || {};
       this.hardwareCores = nav.hardwareConcurrency || 0;
       this.hardwareMemory = nav.deviceMemory || 0;
@@ -1315,12 +1317,37 @@
       }
     }
 
+    closeInfo() {
+      for (let i = 0; i < this.infoButtons.length; i++) {
+        const btn = this.infoButtons[i];
+        btn.setAttribute('aria-expanded', 'false');
+        const id = btn.getAttribute('aria-controls');
+        const panel = id ? document.getElementById(id) : null;
+        if (panel) panel.hidden = true;
+      }
+    }
+
+    toggleInfo(btn) {
+      const id = btn.getAttribute('aria-controls');
+      const panel = id ? document.getElementById(id) : null;
+      if (!panel) return;
+      const open = btn.getAttribute('aria-expanded') === 'true';
+      this.closeInfo();
+      if (!open) {
+        panel.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+      }
+      this.audio.resume();
+      this.audio.click();
+    }
+
     openSettings() {
       if (this.state !== 'menu' || this.settingsOpen) return;
       this.settingsOpen = true;
       this.clearInputs();
       this.audio.resume();
       this.audio.click();
+      this.closeInfo();
       this.syncQualityUI();
       this.syncCameraUI();
       this.showOverlay('settings');
@@ -1335,6 +1362,7 @@
     closeSettings() {
       if (!this.settingsOpen) return;
       this.settingsOpen = false;
+      this.closeInfo();
       this.audio.click();
       this.showOverlay('menu');
       const btn = $('settings-btn');
@@ -1365,6 +1393,14 @@
             if (radio.checked) self.setQualityMode(radio.value);
           });
         })(this.qualityRadios[i]);
+      }
+
+      for (let i = 0; i < this.infoButtons.length; i++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            self.toggleInfo(btn);
+          });
+        })(this.infoButtons[i]);
       }
 
       for (let i = 0; i < this.arenaRadios.length; i++) {

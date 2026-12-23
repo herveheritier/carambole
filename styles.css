@@ -984,11 +984,56 @@ kbd.wide {
   text-align: left;
 }
 
+.quality-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
 .quality-option {
   position: relative;
   display: block;
+  flex: 1 1 auto;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+.info-btn {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: #c1c4e3;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 0.78rem;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+.info-btn:hover,
+.info-btn[aria-expanded="true"] {
+  border-color: var(--cyan);
+  background: rgba(46, 230, 255, 0.16);
+  color: #9bf6ff;
+}
+
+.info-btn:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
 }
 
 .quality-option input {
@@ -1024,6 +1069,7 @@ kbd.wide {
 }
 
 .quality-name {
+  padding-right: 26px;
   color: #fff;
   font-family: var(--display);
   font-size: 1.22rem;
@@ -1038,6 +1084,11 @@ kbd.wide {
 }
 
 .quality-desc {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
   color: #c1c4e3;
   font-size: 0.8rem;
   line-height: 1.45;

@@ -859,16 +859,99 @@ kbd.wide {
   text-transform: uppercase;
 }
 
+.arena-carousel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 auto;
+  max-width: 520px;
+}
+
+.arena-nav {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  color: #d8daf5;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.arena-nav:hover {
+  border-color: rgba(46, 230, 255, 0.45);
+  color: #9bf6ff;
+}
+
+.arena-nav:active {
+  background: rgba(46, 230, 255, 0.14);
+  transform: scale(0.94);
+}
+
+.arena-nav:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.arena-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* Marge interne pour ne pas rogner l'ombre et le relief des cases. */
+  padding: 4px 0 14px;
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.arena-viewport.dragging {
+  cursor: grabbing;
+}
+
 .arena-options {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
+  flex-wrap: nowrap;
+  transition: transform 0.32s cubic-bezier(0.22, 0.8, 0.28, 1);
+  will-change: transform;
+}
+
+.arena-options.dragging,
+.arena-options.no-transition {
+  transition: none;
+}
+
+.arena-clone {
+  cursor: pointer;
+}
+
+.arena-clone.is-active .arena-box {
+  border-color: var(--cyan);
+  background: rgba(46, 230, 255, 0.14);
+  color: #9bf6ff;
+  box-shadow: 0 0 0 1px rgba(46, 230, 255, 0.35), 0 8px 22px rgba(46, 230, 255, 0.16);
+}
+
+.arena-clone.is-active .quality-name {
+  color: #9bf6ff;
 }
 
 .arena-option {
   position: relative;
-  display: block;
+  flex: 0 0 calc(100% / 3);
+  width: calc(100% / 3);
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  padding: 0 4px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -883,21 +966,24 @@ kbd.wide {
 }
 
 .arena-box {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
   min-height: 38px;
-  padding: 8px 16px;
+  padding: 8px 10px;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
+  border-radius: 14px;
   background: rgba(255, 255, 255, 0.04);
   color: #d8daf5;
-  font-size: 0.78rem;
+  font-size: clamp(0.45rem, 2.1vw, 0.72rem);
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   line-height: 1.2;
   text-align: center;
   text-transform: uppercase;
+  overflow-wrap: normal;
+  word-break: normal;
   transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
@@ -918,9 +1004,19 @@ kbd.wide {
   outline-offset: 2px;
 }
 
+.arena-counter {
+  margin: 0 auto;
+  color: #999dc2;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+
 .arena-note {
   margin: 10px auto 20px;
   max-width: 36em;
+  /* Hauteur fixe : le menu ne bouge pas quand le terrain change. */
   min-height: 2.9em;
   color: #c1c4e3;
   font-size: 0.8rem;
@@ -1066,6 +1162,48 @@ kbd.wide {
   border-color: var(--cyan);
   background: rgba(46, 230, 255, 0.12);
   box-shadow: 0 0 0 1px rgba(46, 230, 255, 0.35), 0 8px 24px rgba(46, 230, 255, 0.16);
+}
+
+.quality-slide .quality-box {
+  align-items: center;
+  justify-content: center;
+  height: auto;
+  padding: 10px 8px;
+  text-align: center;
+}
+
+.quality-slide .quality-name {
+  padding-right: 0;
+  min-width: 0;
+  font-size: clamp(0.4rem, 2vw, 0.82rem);
+  letter-spacing: 0.02em;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.arena-option input:checked + .quality-box .quality-name {
+  color: #9bf6ff;
+}
+
+.quality-info-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.quality-info-row .info-btn {
+  position: static;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+}
+
+.quality-info-row .quality-desc {
+  max-width: 34em;
+  text-align: left;
 }
 
 .quality-name {
@@ -1689,6 +1827,10 @@ kbd.wide {
     padding: 8px 10px;
   }
 
+  .quality-slide .quality-box {
+    padding: 8px 5px;
+  }
+
   .quality-name {
     font-size: 0.98rem;
   }
@@ -1697,18 +1839,28 @@ kbd.wide {
     font-size: 0.68rem;
   }
 
-  .arena-options {
+  .arena-carousel {
     gap: 6px;
+  }
+
+  .arena-nav {
+    width: 34px;
+    height: 34px;
+    font-size: 1.05rem;
+  }
+
+  .arena-option {
+    padding: 0 3px;
   }
 
   .arena-box {
     min-height: 34px;
-    padding: 6px 12px;
-    font-size: 0.7rem;
+    padding: 6px 5px;
   }
 
   .arena-note {
     margin: 8px auto 10px;
+    min-height: 5.8em;
     font-size: 0.74rem;
   }
 
@@ -1822,19 +1974,33 @@ kbd.wide {
     font-size: 0.6rem;
   }
 
-  .arena-options {
+  .arena-carousel {
     gap: 6px;
+  }
+
+  .arena-nav {
+    width: 30px;
+    height: 30px;
+    font-size: 1rem;
+  }
+
+  .arena-counter {
+    margin-top: 5px;
+    font-size: 0.62rem;
+  }
+
+  .arena-option {
+    padding: 0 2px;
   }
 
   .arena-box {
     min-height: 30px;
-    padding: 5px 12px;
-    font-size: 0.68rem;
+    padding: 5px 4px;
   }
 
   .arena-note {
     margin: 6px auto 10px;
-    min-height: 0;
+    min-height: 2.7em;
     font-size: 0.7rem;
     line-height: 1.35;
   }
@@ -1950,6 +2116,8 @@ kbd.wide {
 
   .btn,
   .arena-box,
+  .arena-options,
+  .arena-nav,
   .round-btn,
   .lb-row,
   .controls-hint,

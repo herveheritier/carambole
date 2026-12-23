@@ -85,52 +85,59 @@
 
         <fieldset class="arena-group">
           <legend>Terrain</legend>
-          <div class="arena-options">
-            <label class="arena-option">
-              <input type="radio" name="arena" value="classic" checked>
-              <span class="arena-box">Classique</span>
-            </label>
-            <label class="arena-option">
-              <input type="radio" name="arena" value="bumpers">
-              <span class="arena-box">Obstacles</span>
-            </label>
-            <label class="arena-option">
-              <input type="radio" name="arena" value="ring">
-              <span class="arena-box">Anneau</span>
-            </label>
-            <label class="arena-option">
-              <input type="radio" name="arena" value="eight">
-              <span class="arena-box">Double anneau</span>
-            </label>
-            <label class="arena-option">
-              <input type="radio" name="arena" value="circuit">
-              <span class="arena-box">Circuit</span>
-            </label>
-            <label class="arena-option">
-              <input type="radio" name="arena" value="stadium">
-              <span class="arena-box">Grand stade</span>
-            </label>
-            <label class="arena-option">
-              <input type="radio" name="arena" value="grandcircuit">
-              <span class="arena-box">Grand circuit</span>
-            </label>
-            <label class="arena-option">
-              <input type="radio" name="arena" value="giantloop">
-              <span class="arena-box">Anneau géant</span>
-            </label>
-            <label class="arena-option">
-              <input type="radio" name="arena" value="megakart">
-              <span class="arena-box">Méga karting</span>
-            </label>
-            <label class="arena-option">
-              <input type="radio" name="arena" value="mountains">
-              <span class="arena-box">Montagnes russes</span>
-            </label>
-            <label class="arena-option">
-              <input type="radio" name="arena" value="giantmountains">
-              <span class="arena-box">Montagnes géantes</span>
-            </label>
+          <div class="arena-carousel">
+            <button id="arena-prev" class="arena-nav" type="button" aria-label="Terrain précédent">‹</button>
+            <div id="arena-viewport" class="arena-viewport">
+              <div id="arena-track" class="arena-options">
+                <label class="arena-option">
+                  <input type="radio" name="arena" value="classic" checked>
+                  <span class="arena-box">Classique</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="arena" value="bumpers">
+                  <span class="arena-box">Obstacles</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="arena" value="ring">
+                  <span class="arena-box">Anneau</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="arena" value="eight">
+                  <span class="arena-box">Double anneau</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="arena" value="circuit">
+                  <span class="arena-box">Circuit</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="arena" value="stadium">
+                  <span class="arena-box">Grand stade</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="arena" value="grandcircuit">
+                  <span class="arena-box">Grand circuit</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="arena" value="giantloop">
+                  <span class="arena-box">Anneau géant</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="arena" value="megakart">
+                  <span class="arena-box">Méga karting</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="arena" value="mountains">
+                  <span class="arena-box">Montagnes russes</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="arena" value="giantmountains">
+                  <span class="arena-box">Montagnes géantes</span>
+                </label>
+              </div>
+            </div>
+            <button id="arena-next" class="arena-nav" type="button" aria-label="Terrain suivant">›</button>
           </div>
+          <p id="arena-counter" class="arena-counter" aria-hidden="true"></p>
         </fieldset>
         <p id="arena-note" class="arena-note" aria-live="polite"></p>
 
@@ -150,113 +157,95 @@
 
         <fieldset class="quality-group">
           <legend>Qualité graphique</legend>
-          <div class="quality-options">
-            <div class="quality-item">
-              <label class="quality-option">
-                <input type="radio" name="quality" value="auto" checked>
-                <span class="quality-box">
-                  <span class="quality-name">Automatique</span>
-                </span>
-              </label>
-              <button type="button" class="info-btn" aria-label="Informations : Automatique" aria-expanded="false" aria-controls="info-quality-auto"><span aria-hidden="true">i</span></button>
-              <p id="info-quality-auto" class="quality-desc" hidden>Le jeu choisit selon la puissance de votre machine et s’adapte en direct.</p>
+          <div class="arena-carousel">
+            <button id="quality-prev" class="arena-nav" type="button" aria-label="Qualité précédente">‹</button>
+            <div id="quality-viewport" class="arena-viewport">
+              <div id="quality-track" class="arena-options">
+                <label class="arena-option quality-slide">
+                  <input type="radio" name="quality" value="auto" checked>
+                  <span class="arena-box quality-box">
+                    <span class="quality-name">Automatique</span>
+                  </span>
+                </label>
+                <label class="arena-option quality-slide">
+                  <input type="radio" name="quality" value="wire">
+                  <span class="arena-box quality-box">
+                    <span class="quality-name">Fil de fer</span>
+                  </span>
+                </label>
+                <label class="arena-option quality-slide">
+                  <input type="radio" name="quality" value="lowpoly">
+                  <span class="arena-box quality-box">
+                    <span class="quality-name">Bas polygones</span>
+                  </span>
+                </label>
+                <label class="arena-option quality-slide">
+                  <input type="radio" name="quality" value="low">
+                  <span class="arena-box quality-box">
+                    <span class="quality-name">Performance</span>
+                  </span>
+                </label>
+                <label class="arena-option quality-slide">
+                  <input type="radio" name="quality" value="medium">
+                  <span class="arena-box quality-box">
+                    <span class="quality-name">Équilibré</span>
+                  </span>
+                </label>
+                <label class="arena-option quality-slide">
+                  <input type="radio" name="quality" value="high">
+                  <span class="arena-box quality-box">
+                    <span class="quality-name">Qualité</span>
+                  </span>
+                </label>
+              </div>
             </div>
-            <div class="quality-item">
-              <label class="quality-option">
-                <input type="radio" name="quality" value="low">
-                <span class="quality-box">
-                  <span class="quality-name">Performance</span>
-                </span>
-              </label>
-              <button type="button" class="info-btn" aria-label="Informations : Performance" aria-expanded="false" aria-controls="info-quality-low"><span aria-hidden="true">i</span></button>
-              <p id="info-quality-low" class="quality-desc" hidden>Résolution réduite, sans ombres ni faisceaux. Pour les petites machines.</p>
-            </div>
-            <div class="quality-item">
-              <label class="quality-option">
-                <input type="radio" name="quality" value="lowpoly">
-                <span class="quality-box">
-                  <span class="quality-name">Bas polygones</span>
-                </span>
-              </label>
-              <button type="button" class="info-btn" aria-label="Informations : Bas polygones" aria-expanded="false" aria-controls="info-quality-lowpoly"><span aria-hidden="true">i</span></button>
-              <p id="info-quality-lowpoly" class="quality-desc" hidden>Objets simplifiés avec moins de facettes. Plus fluide que Performance.</p>
-            </div>
-            <div class="quality-item">
-              <label class="quality-option">
-                <input type="radio" name="quality" value="wire">
-                <span class="quality-box">
-                  <span class="quality-name">Fil de fer</span>
-                </span>
-              </label>
-              <button type="button" class="info-btn" aria-label="Informations : Fil de fer" aria-expanded="false" aria-controls="info-quality-wire"><span aria-hidden="true">i</span></button>
-              <p id="info-quality-wire" class="quality-desc" hidden>Affichage en lignes uniquement, sans faces cachées. Le plus léger, pour les machines les moins puissantes.</p>
-            </div>
-            <div class="quality-item">
-              <label class="quality-option">
-                <input type="radio" name="quality" value="medium">
-                <span class="quality-box">
-                  <span class="quality-name">Équilibré</span>
-                </span>
-              </label>
-              <button type="button" class="info-btn" aria-label="Informations : Équilibré" aria-expanded="false" aria-controls="info-quality-medium"><span aria-hidden="true">i</span></button>
-              <p id="info-quality-medium" class="quality-desc" hidden>Bon compromis : résolution normale, ombres et quelques faisceaux.</p>
-            </div>
-            <div class="quality-item">
-              <label class="quality-option">
-                <input type="radio" name="quality" value="high">
-                <span class="quality-box">
-                  <span class="quality-name">Qualité</span>
-                </span>
-              </label>
-              <button type="button" class="info-btn" aria-label="Informations : Qualité" aria-expanded="false" aria-controls="info-quality-high"><span aria-hidden="true">i</span></button>
-              <p id="info-quality-high" class="quality-desc" hidden>Image plus fine, toutes les ombres, les halos et les faisceaux.</p>
-            </div>
+            <button id="quality-next" class="arena-nav" type="button" aria-label="Qualité suivante">›</button>
+          </div>
+          <p id="quality-counter" class="arena-counter" aria-hidden="true"></p>
+          <div class="quality-info-row">
+            <button id="quality-info-btn" type="button" class="info-btn" aria-label="Informations : Automatique" aria-expanded="false" aria-controls="info-quality"><span aria-hidden="true">i</span></button>
+            <p id="info-quality" class="quality-desc" hidden>Le jeu choisit selon la puissance de votre machine et s’adapte en direct.</p>
           </div>
         </fieldset>
 
         <fieldset class="quality-group">
           <legend>Caméra</legend>
-          <div class="quality-options">
-            <div class="quality-item">
-              <label class="quality-option">
-                <input type="radio" name="camera" value="pursuit" checked>
-                <span class="quality-box">
-                  <span class="quality-name">Poursuite</span>
-                </span>
-              </label>
-              <button type="button" class="info-btn" aria-label="Informations : Poursuite" aria-expanded="false" aria-controls="info-camera-pursuit"><span aria-hidden="true">i</span></button>
-              <p id="info-camera-pursuit" class="quality-desc" hidden>La caméra suit la voiture de près, derrière elle. C’est la vue par défaut.</p>
+          <div class="arena-carousel">
+            <button id="camera-prev" class="arena-nav" type="button" aria-label="Caméra précédente">‹</button>
+            <div id="camera-viewport" class="arena-viewport">
+              <div id="camera-track" class="arena-options">
+                <label class="arena-option quality-slide">
+                  <input type="radio" name="camera" value="pursuit" checked>
+                  <span class="arena-box quality-box">
+                    <span class="quality-name">Poursuite</span>
+                  </span>
+                </label>
+                <label class="arena-option quality-slide">
+                  <input type="radio" name="camera" value="onboard">
+                  <span class="arena-box quality-box">
+                    <span class="quality-name">Capot</span>
+                  </span>
+                </label>
+                <label class="arena-option quality-slide">
+                  <input type="radio" name="camera" value="far">
+                  <span class="arena-box quality-box">
+                    <span class="quality-name">Éloignée</span>
+                  </span>
+                </label>
+                <label class="arena-option quality-slide">
+                  <input type="radio" name="camera" value="top">
+                  <span class="arena-box quality-box">
+                    <span class="quality-name">Plongée</span>
+                  </span>
+                </label>
+              </div>
             </div>
-            <div class="quality-item">
-              <label class="quality-option">
-                <input type="radio" name="camera" value="onboard">
-                <span class="quality-box">
-                  <span class="quality-name">Capot</span>
-                </span>
-              </label>
-              <button type="button" class="info-btn" aria-label="Informations : Capot" aria-expanded="false" aria-controls="info-camera-onboard"><span aria-hidden="true">i</span></button>
-              <p id="info-camera-onboard" class="quality-desc" hidden>Vue à la première personne, depuis l’avant de la voiture. Le champ est plus large pour bien voir la piste.</p>
-            </div>
-            <div class="quality-item">
-              <label class="quality-option">
-                <input type="radio" name="camera" value="far">
-                <span class="quality-box">
-                  <span class="quality-name">Éloignée</span>
-                </span>
-              </label>
-              <button type="button" class="info-btn" aria-label="Informations : Éloignée" aria-expanded="false" aria-controls="info-camera-far"><span aria-hidden="true">i</span></button>
-              <p id="info-camera-far" class="quality-desc" hidden>La caméra recule et monte pour voir plus de terrain autour de vous, notamment les obstacles.</p>
-            </div>
-            <div class="quality-item">
-              <label class="quality-option">
-                <input type="radio" name="camera" value="top">
-                <span class="quality-box">
-                  <span class="quality-name">Plongée</span>
-                </span>
-              </label>
-              <button type="button" class="info-btn" aria-label="Informations : Plongée" aria-expanded="false" aria-controls="info-camera-top"><span aria-hidden="true">i</span></button>
-              <p id="info-camera-top" class="quality-desc" hidden>Vue du dessus, presque à la verticale : idéale pour repérer les adversaires et les circuits.</p>
-            </div>
+            <button id="camera-next" class="arena-nav" type="button" aria-label="Caméra suivante">›</button>
+          </div>
+          <p id="camera-counter" class="arena-counter" aria-hidden="true"></p>
+          <div class="quality-info-row">
+            <button id="camera-info-btn" type="button" class="info-btn" aria-label="Informations : Poursuite" aria-expanded="false" aria-controls="info-camera"><span aria-hidden="true">i</span></button>
+            <p id="info-camera" class="quality-desc" hidden>La caméra suit la voiture de près, derrière elle. C’est la vue par défaut.</p>
           </div>
         </fieldset>
 

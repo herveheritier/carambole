@@ -44,7 +44,17 @@
     medium: 'Bon équilibre : résolution normale, ombres et quelques faisceaux lumineux.',
     high: 'Image plus fine, toutes les ombres, les halos et les faisceaux lumineux.'
   };
+  const QUALITY_INFO = {
+    auto: 'Le jeu choisit selon la puissance de votre machine et s’adapte en direct.',
+    wire: 'Affichage en lignes uniquement, sans faces cachées. Le plus léger, pour les machines les moins puissantes.',
+    lowpoly: 'Objets simplifiés avec moins de facettes. Plus fluide que Performance.',
+    low: 'Résolution réduite, sans ombres ni faisceaux. Pour les petites machines.',
+    medium: 'Bon compromis : résolution normale, ombres et quelques faisceaux.',
+    high: 'Image plus fine, toutes les ombres, les halos et les faisceaux.'
+  };
   const TIER_LABELS = { low: 'Performance', lowpoly: 'Bas polygones', wire: 'Fil de fer', medium: 'Équilibré', high: 'Qualité' };
+  const CAROUSEL_VISIBLE = 3;
+  const CAROUSEL_CLONES = 3;
   const CAMERA_MODES = ['pursuit', 'onboard', 'far', 'top'];
   const CAMERA_NOTES = {
     pursuit: 'Caméra de poursuite : elle suit la voiture de près, derrière elle.',
@@ -76,7 +86,7 @@
     },
     bumpers: {
       name: 'Parc à obstacles',
-      note: 'Un vaste parc : un pilier central, six tampons et six bornes, avec des distances doublées pour de longues charges.',
+      note: 'Un vaste parc : un pilier central, six tampons, six bornes et de longues distances pour de grandes charges.',
       bound: 45.2,
       startRadius: 26.4,
       obstacles: [{ shape: 'circle', x: 0, z: 0, r: 3.0, kind: 'island', color: ACCENT_PINK }]
@@ -99,13 +109,13 @@
     },
     circuit: {
       name: 'Circuit',
-      note: 'Un anneau à sens unique et huit portes à franchir dans l’ordre. Chaque porte rapporte des points, et chaque tour terminé encore plus. Suivez la porte verte.',
+      note: 'Un anneau à sens unique : huit portes dans l’ordre. Portes et tours rapportent des points. Suivez la porte verte.',
       obstacles: [{ shape: 'circle', x: 0, z: 0, r: 7.3, kind: 'island', color: ACCENT_CYAN }],
       race: { gates: 8, radius: 15.2, halfSpan: 7.6, points: 20, lapBonus: 60 }
     },
     stadium: {
       name: 'Grand stade',
-      note: 'Un stade bien plus large que l’arène : deux couronnes de plots et une île centrale pour de longs sprints et de grandes charges.',
+      note: 'Immense stade : deux couronnes de plots et une île centrale pour de longs sprints et de grandes charges.',
       bound: 42,
       startRadius: 25,
       obstacles: [{ shape: 'circle', x: 0, z: 0, r: 6.2, kind: 'island', color: ACCENT_PINK }]
@@ -114,7 +124,7 @@
     },
     grandcircuit: {
       name: 'Grand circuit',
-      note: 'Un grand ovale de douze portes tracé hors de l’arène classique : trois îles au centre, de longues courbes et 25 points par porte.',
+      note: 'Un grand ovale de douze portes hors de l’arène classique : trois îles au centre, 25 points par porte.',
       bound: 48,
       obstacles: [
         { shape: 'circle', x: 0, z: 0, r: 9, kind: 'island', color: ACCENT_PINK },
@@ -125,14 +135,14 @@
     },
     giantloop: {
       name: 'Anneau géant',
-      note: 'Un anneau de 36 m de rayon autour d’une immense île : quatorze portes, entièrement au-delà de l’arène classique. 25 points par porte.',
+      note: 'Un anneau de 36 m de rayon autour d’une immense île : quatorze portes, 25 points par porte.',
       bound: 48,
       obstacles: [{ shape: 'circle', x: 0, z: 0, r: 25, kind: 'island', color: ACCENT_VIOLET }],
       race: { gates: 14, radius: 36, halfSpan: 9, points: 25, lapBonus: 80 }
     },
     megakart: {
       name: 'Méga karting',
-      note: 'Un circuit de karting de 344 m qui occupe presque toute l’immense arène de 74 m : longue ligne droite, virage rapide, chicane, épingle et courbes en S. Seize portes, 25 points par porte et 100 points par tour.',
+      note: 'Un circuit de karting de 344 m : ligne droite, chicane, épingle et courbes en S. Seize portes et 100 points par tour.',
       bound: 74,
       obstacles: [
         { shape: 'circle', x: 5, z: 0.5, r: 8.6, kind: 'island', color: ACCENT_PINK },
@@ -152,7 +162,7 @@
     },
     mountains: {
       name: 'Montagnes russes',
-      note: 'Le plus grand circuit du jeu : plus de 540 m de piste dans une arène de 96 m, avec de longues montées jusqu’à près de 9 m, des descentes rapides et des bosses. Vingt-quatre portes, 30 points par porte et 150 points par tour.',
+      note: 'Plus de 540 m de piste, montées jusqu’à 9 m et bosses. Vingt-quatre portes, 150 points par tour.',
       bound: 96,
       obstacles: [
         { shape: 'circle', x: 0, z: 0, r: 16, kind: 'island', color: ACCENT_VIOLET },
@@ -176,7 +186,7 @@
     },
     giantmountains: {
       name: 'Montagnes géantes',
-      note: 'Le nouveau plus grand circuit : plus de 1 000 m de piste dans une arène de 140 m, avec encore plus de montées, de descentes et de bosses (jusqu’à plus de 12 m de haut) et un tracé très sinueux. La piste passe sous elle-même dans un tunnel, sous un pont. Trente-deux portes, 35 points par porte et 200 points par tour.',
+      note: 'Le plus grand circuit : plus de 1 000 m de piste, un tunnel sous un pont, trente-deux portes et 200 points par tour.',
       bound: 140,
       obstacles: [
         { shape: 'circle', x: 52, z: 32, r: 5, kind: 'island', color: ACCENT_CYAN },
@@ -497,6 +507,25 @@
         dualsenseNote: $('dualsense-note'),
         cameraNote: $('camera-note'),
         arenaNote: $('arena-note'),
+        arenaCounter: $('arena-counter'),
+        arenaViewport: $('arena-viewport'),
+        arenaTrack: $('arena-track'),
+        arenaPrev: $('arena-prev'),
+        arenaNext: $('arena-next'),
+        qualityViewport: $('quality-viewport'),
+        qualityTrack: $('quality-track'),
+        qualityPrev: $('quality-prev'),
+        qualityNext: $('quality-next'),
+        qualityCounter: $('quality-counter'),
+        qualityInfo: $('info-quality'),
+        qualityInfoBtn: $('quality-info-btn'),
+        cameraViewport: $('camera-viewport'),
+        cameraTrack: $('camera-track'),
+        cameraPrev: $('camera-prev'),
+        cameraNext: $('camera-next'),
+        cameraCounter: $('camera-counter'),
+        cameraInfo: $('info-camera'),
+        cameraInfoBtn: $('camera-info-btn'),
         raceHud: $('race-hud'),
         raceLap: $('race-lap'),
         raceGate: $('race-gate'),
@@ -635,6 +664,13 @@
 
       // Terrain choisi dans le menu (mémorisé avec les réglages graphiques).
       this.arenaRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="arena"]'));
+      this.carouselIndex = { arena: 0, quality: 0, camera: 0 };
+      this.carouselPos = {};
+      this.carouselWrap = {};
+      this.carouselSnapTimer = {};
+      this.setupCarouselClones('arena');
+      this.setupCarouselClones('quality');
+      this.setupCarouselClones('camera');
       this.arenaId = this.loadArenaId();
       this.arena = ARENAS[this.arenaId];
       this.obstacles = this.arena.obstacles;
@@ -1211,10 +1247,18 @@
 
     syncCameraUI() {
       const radios = this.cameraRadios;
+      let index = 0;
       for (let i = 0; i < radios.length; i++) {
-        radios[i].checked = radios[i].value === this.cameraMode;
+        const active = radios[i].value === this.cameraMode;
+        radios[i].checked = active;
+        if (active) index = i;
       }
+      this.updateCarousel('camera', index, 0);
       if (this.dom.cameraNote) this.dom.cameraNote.textContent = CAMERA_NOTES[this.cameraMode] || CAMERA_NOTES.pursuit;
+      if (this.dom.cameraInfo) this.dom.cameraInfo.textContent = CAMERA_NOTES[this.cameraMode] || CAMERA_NOTES.pursuit;
+      if (this.dom.cameraInfoBtn && radios[index]) {
+        this.dom.cameraInfoBtn.setAttribute('aria-label', 'Informations : ' + this.radioLabel(radios[index]));
+      }
     }
 
     loadArenaId() {
@@ -1230,10 +1274,198 @@
 
     syncArenaUI() {
       const radios = this.arenaRadios;
+      let index = 0;
       for (let i = 0; i < radios.length; i++) {
-        radios[i].checked = radios[i].value === this.arenaId;
+        const active = radios[i].value === this.arenaId;
+        radios[i].checked = active;
+        if (active) index = i;
       }
+      this.updateCarousel('arena', index, 0);
       if (this.dom.arenaNote) this.dom.arenaNote.textContent = this.arena.note;
+    }
+
+    radioLabel(radio) {
+      const label = radio && radio.closest ? radio.closest('label') : null;
+      const name = label ? label.querySelector('.quality-name, .arena-box') : null;
+      return name ? name.textContent.trim() : '';
+    }
+
+    getCarousel(kind) {
+      if (kind === 'quality') {
+        return { radios: this.qualityRadios, track: this.dom.qualityTrack, counter: this.dom.qualityCounter };
+      }
+      if (kind === 'camera') {
+        return { radios: this.cameraRadios, track: this.dom.cameraTrack, counter: this.dom.cameraCounter };
+      }
+      return { radios: this.arenaRadios, track: this.dom.arenaTrack, counter: this.dom.arenaCounter };
+    }
+
+    // Carrousel en boucle : 3 cases visibles, la case active au centre.
+    // Des copies des voisins sont ajoutées avant et après la liste (voir setupCarouselClones).
+    applyCarouselTransform(kind, pos, dragPx) {
+      const carousel = this.getCarousel(kind);
+      if (!carousel.track) return;
+      const start = pos - 1;
+      const offset = dragPx || 0;
+      carousel.track.style.transform = 'translateX(calc(' + (-start * 100 / CAROUSEL_VISIBLE) + '% + ' + offset + 'px))';
+    }
+
+    snapCarousel(kind, index) {
+      const carousel = this.getCarousel(kind);
+      const count = carousel.radios.length;
+      this.carouselWrap[kind] = false;
+      this.carouselIndex[kind] = index;
+      const pos = CAROUSEL_CLONES + ((index % count) + count) % count;
+      this.carouselPos[kind] = pos;
+      const track = carousel.track;
+      if (!track) return;
+      track.classList.add('no-transition');
+      this.applyCarouselTransform(kind, pos, 0);
+      void track.offsetWidth;
+      global.requestAnimationFrame(function () {
+        global.requestAnimationFrame(function () {
+          track.classList.remove('no-transition');
+        });
+      });
+    }
+
+    updateCarousel(kind, index, dragPx) {
+      const carousel = this.getCarousel(kind);
+      const count = carousel.radios.length;
+      this.carouselIndex[kind] = index;
+      if (!this.carouselWrap[kind] && count) {
+        const pos = CAROUSEL_CLONES + index;
+        this.carouselPos[kind] = pos;
+        this.applyCarouselTransform(kind, pos, dragPx);
+      }
+      if (carousel.counter) {
+        carousel.counter.textContent = (index + 1) + ' / ' + count;
+      }
+      // La case centrale est toujours la case sélectionnée, même si c’est une copie.
+      if (carousel.track) {
+        const clones = carousel.track.querySelectorAll('.arena-clone');
+        for (let i = 0; i < clones.length; i++) {
+          const active = clones[i].getAttribute('data-index') === String(index);
+          clones[i].classList.toggle('is-active', active);
+        }
+      }
+    }
+
+    stepCarousel(kind, delta) {
+      const carousel = this.getCarousel(kind);
+      const count = carousel.radios.length;
+      if (!count) return;
+      const current = this.carouselIndex[kind] || 0;
+      const index = (current + delta + count) % count;
+      const radio = carousel.radios[index];
+      if (!radio) return;
+      const total = count + CAROUSEL_CLONES * 2;
+      let from = this.carouselPos[kind];
+      if (from === undefined) from = CAROUSEL_CLONES + current;
+      // Rester dans la zone de la piste clonée ; sinon recentrer d'abord.
+      if (from + delta < 1 || from + delta > total - 2) {
+        this.snapCarousel(kind, current);
+        from = CAROUSEL_CLONES + current;
+      }
+      const animPos = from + delta;
+      this.carouselWrap[kind] = true;
+      this.carouselPos[kind] = animPos;
+      this.applyCarouselTransform(kind, animPos, 0);
+      radio.checked = true;
+      if (kind === 'arena') this.setArenaId(radio.value);
+      else if (kind === 'quality') this.setQualityMode(radio.value);
+      else this.setCameraMode(radio.value);
+      // Après la glissière, recentrer sans animation sur la vraie case.
+      const self = this;
+      if (this.carouselSnapTimer[kind]) global.clearTimeout(this.carouselSnapTimer[kind]);
+      this.carouselSnapTimer[kind] = global.setTimeout(function () {
+        self.carouselSnapTimer[kind] = null;
+        self.snapCarousel(kind, self.carouselIndex[kind] || 0);
+      }, 350);
+    }
+
+    setupCarouselClones(kind) {
+      const carousel = this.getCarousel(kind);
+      const track = carousel.track;
+      const radios = carousel.radios;
+      const count = radios.length;
+      if (!track || !count) return;
+      const self = this;
+      function makeClone(radio, dir, index) {
+        const label = radio.closest ? radio.closest('label') : radio.parentElement;
+        if (!label) return null;
+        const clone = label.cloneNode(true);
+        const inputs = clone.querySelectorAll('input');
+        for (let i = 0; i < inputs.length; i++) inputs[i].parentNode.removeChild(inputs[i]);
+        clone.classList.add('arena-clone');
+        clone.setAttribute('aria-hidden', 'true');
+        clone.setAttribute('data-index', String(index));
+        clone.addEventListener('click', function (e) {
+          e.preventDefault();
+          self.stepCarousel(kind, dir);
+        });
+        return clone;
+      }
+      const left = document.createDocumentFragment();
+      for (let i = Math.max(0, count - CAROUSEL_CLONES); i < count; i++) {
+        const clone = makeClone(radios[i], -1, i);
+        if (clone) left.appendChild(clone);
+      }
+      const right = document.createDocumentFragment();
+      for (let i = 0; i < Math.min(CAROUSEL_CLONES, count); i++) {
+        const clone = makeClone(radios[i], 1, i);
+        if (clone) right.appendChild(clone);
+      }
+      track.insertBefore(left, track.firstChild);
+      track.appendChild(right);
+    }
+
+    bindCarousel(kind, viewport, track, prev, next) {
+      const self = this;
+      if (prev) {
+        prev.addEventListener('click', function () {
+          self.stepCarousel(kind, -1);
+        });
+      }
+      if (next) {
+        next.addEventListener('click', function () {
+          self.stepCarousel(kind, 1);
+        });
+      }
+      if (!viewport || !track) return;
+      let startX = 0;
+      let dx = 0;
+      let dragging = false;
+      let pointerId = null;
+      viewport.addEventListener('pointerdown', function (e) {
+        if (e.button !== undefined && e.button !== 0) return;
+        dragging = true;
+        startX = e.clientX;
+        dx = 0;
+        pointerId = e.pointerId;
+        track.classList.add('dragging');
+        viewport.classList.add('dragging');
+        try { viewport.setPointerCapture(e.pointerId); } catch (err) { /* capture indisponible */ }
+      });
+      viewport.addEventListener('pointermove', function (e) {
+        if (!dragging || e.pointerId !== pointerId) return;
+        const max = viewport.clientWidth / CAROUSEL_VISIBLE;
+        dx = Math.max(-max, Math.min(max, e.clientX - startX));
+        self.applyCarouselTransform(kind, self.carouselPos[kind], dx);
+      });
+      function endDrag() {
+        if (!dragging) return;
+        dragging = false;
+        track.classList.remove('dragging');
+        viewport.classList.remove('dragging');
+        const delta = dx;
+        dx = 0;
+        if (Math.abs(delta) > 40) self.stepCarousel(kind, delta < 0 ? 1 : -1);
+        else if (Math.abs(delta) > 0) self.snapCarousel(kind, self.carouselIndex[kind] || 0);
+      }
+      viewport.addEventListener('pointerup', endDrag);
+      viewport.addEventListener('pointercancel', endDrag);
+      viewport.addEventListener('dragstart', function (e) { e.preventDefault(); });
     }
 
     setArenaId(id) {
@@ -1273,8 +1505,16 @@
 
     syncQualityUI() {
       const radios = this.qualityRadios;
+      let index = 0;
       for (let i = 0; i < radios.length; i++) {
-        radios[i].checked = radios[i].value === this.qualityMode;
+        const active = radios[i].value === this.qualityMode;
+        radios[i].checked = active;
+        if (active) index = i;
+      }
+      this.updateCarousel('quality', index, 0);
+      if (this.dom.qualityInfo) this.dom.qualityInfo.textContent = QUALITY_INFO[this.qualityMode] || QUALITY_INFO.auto;
+      if (this.dom.qualityInfoBtn && radios[index]) {
+        this.dom.qualityInfoBtn.setAttribute('aria-label', 'Informations : ' + this.radioLabel(radios[index]));
       }
       this.dom.qualityNote.textContent = QUALITY_NOTES[this.qualityMode] || QUALITY_NOTES.auto;
 
@@ -1412,6 +1652,10 @@
           });
         })(this.arenaRadios[i]);
       }
+
+      this.bindCarousel('arena', this.dom.arenaViewport, this.dom.arenaTrack, this.dom.arenaPrev, this.dom.arenaNext);
+      this.bindCarousel('quality', this.dom.qualityViewport, this.dom.qualityTrack, this.dom.qualityPrev, this.dom.qualityNext);
+      this.bindCarousel('camera', this.dom.cameraViewport, this.dom.cameraTrack, this.dom.cameraPrev, this.dom.cameraNext);
 
       if (this.dom.horizontalView) {
         this.dom.horizontalView.addEventListener('change', function () {

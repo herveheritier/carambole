@@ -535,6 +535,8 @@
       this.time = 0;
       this.playTime = 0;
       this.matchTime = MATCH_TIME;
+      // Niveau adaptatif des adversaires : 1 = niveau de base, ajusté selon l'écart de score.
+      this.aiLevel = 1;
       this.countdown = 0;
       this.countdownShown = '';
       this.goFlash = 0;
@@ -1983,6 +1985,7 @@
       }
 
       this.matchTime = MATCH_TIME;
+      this.aiLevel = 1;
       // Recentrage du gyroscope DualSense : la position actuelle devient le point neutre.
       // Un calibrage utilisateur enregistré est conservé.
       if (this.dualsense && this.dualsense.api && this.dualsense.connected) {
@@ -2301,6 +2304,7 @@
 
       const pInput = this.readPlayerInput();
       this.player.input = pInput;
+      this.updateAIDifficulty(dt);
 
       for (let i = 0; i < this.cars.length; i++) {
         const car = this.cars[i];
@@ -2330,6 +2334,23 @@
     }
 
     /* ---------------- Pilotage ---------------- */
+
+    // Le niveau des adversaires suit la performance du joueur : s'il domine, ils deviennent
+    // plus rapides et plus mordants ; s'il est mené, ils baissent légèrement le rythme.
+    updateAIDifficulty(dt) {
+      let sum = 0, count = 0;
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (!car.isPlayer) { sum += car.score; count++; }
+      }
+      if (!count) return;
+      const avg = sum / count;
+      const player = this.player;
+      const gap = player.score - avg;
+      const scale = Math.max(avg, player.score, 60);
+      const target = M.clamp(1 + (gap / scale) * 0.22, 0.78, 1.22);
+      this.aiLevel += (target - this.aiLevel) * (1 - Math.exp(-0.35 * dt));
+    }
 
     updateDrive(car, input, dt) {
       const throttle = M.clamp(input.throttle, -1, 1);
@@ -2372,9 +2393,12 @@
       let vf = car.vx * fx0 + car.vz * fz0;
 
       // Direction progressivement appliquée.
+      const aiSkill = car.isPlayer ? 1 : this.aiLevel;
+      const aiTurn = 1 + (aiSkill - 1) * 0.7;
+      const aiPace = 1 + (aiSkill - 1) * 0.7;
       car.steer += (steerIn - car.steer) * (1 - Math.exp(-11 * dt));
       const speedFactor = M.clamp(Math.abs(vf) / 6, 0, 1);
-      const turnRate = car.turnRate * (0.8 + 0.34 * speedFactor) * (car.boosting ? 0.86 : 1) * stunFactor;
+      const turnRate = car.turnRate * aiTurn * (0.8 + 0.34 * speedFactor) * (car.boosting ? 0.86 : 1) * stunFactor;
       const reverseSign = vf < -0.5 ? -1 : 1;
 
       car.angle += (car.steer * turnRate * reverseSign + car.angularVel) * dt;
@@ -2389,11 +2413,11 @@
 
       const simLevel = simMode ? car.simLevel : 0;
       const simMax = MAX_SPEED + (SIM_MAX_SPEED - MAX_SPEED) * simLevel;
-      const maxForward = car.boosting
+      const maxForward = (car.boosting
         ? Math.max(MAX_BOOST_SPEED, simMax + 3 * simLevel)
-        : (simMode ? simMax : MAX_SPEED);
+        : (simMode ? simMax : MAX_SPEED)) * aiPace;
       if (throttle > 0.02) {
-        const accel = (car.boosting ? BOOST_ACCEL : ACCEL) * throttle * (car.stun > 0 ? 0.85 : 1) * (simMode ? 0.75 + 0.5 * simLevel : 1);
+        const accel = (car.boosting ? BOOST_ACCEL : ACCEL) * throttle * (car.stun > 0 ? 0.85 : 1) * (simMode ? 0.75 + 0.5 * simLevel : 1) * aiPace;
         if (vf < maxForward) vf = Math.min(maxForward, vf + accel * dt);
       } else if (throttle < -0.02) {
         if (vf > 1.2) {
@@ -2459,7 +2483,8 @@
       }
 
       car.target = best ? best.id : -1;
-      car.aiThink = 1.6 + Math.random() * 2.0;
+      const reaction = 1 + (1 - this.aiLevel) * 0.8;
+      car.aiThink = (1.6 + Math.random() * 2.0) * reaction;
     }
 
     updateAI(car, dt) {
@@ -2487,7 +2512,8 @@
         tz = car.aiWanderZ;
       } else {
         // Point d'interception simple devant la cible.
-        const lead = 0.22 + Math.min(0.14, Math.hypot(target.vx, target.vz) * 0.012);
+        const leadScale = 1 + (this.aiLevel - 1) * 0.8;
+        const lead = (0.22 + Math.min(0.14, Math.hypot(target.vx, target.vz) * 0.012)) * leadScale;
         tx = target.x + target.vx * lead;
         tz = target.z + target.vz * lead;
       }
@@ -2568,11 +2594,12 @@
       if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
       if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
 
+      const aggro = car.aggression * (0.85 + 0.15 * this.aiLevel);
       let boost = !resting && car.aiBoostTimer > 0 && car.boost > 0.015;
       if (!boost && !resting && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 &&
           absDiff < 0.3 && dist > 4.5 && dist < 17 && car.boost > 0.6 && r < this.bound - 1.5) {
-        car.aiBoostTimer = 0.45 + Math.random() * 0.35 * car.aggression;
-        car.aiBoostCooldown = Math.max(1.9, 2.7 + Math.random() * 2.3 - (car.aggression - 1) * 1.5);
+        car.aiBoostTimer = 0.45 + Math.random() * 0.35 * aggro;
+        car.aiBoostCooldown = Math.max(1.9, 2.7 + Math.random() * 2.3 - (aggro - 1) * 1.5);
         boost = true;
       }
 
@@ -2648,9 +2675,10 @@
       if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
       if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
       let boost = car.aiBoostTimer > 0 && car.boost > 0.015;
+      const aggro = car.aggression * (0.85 + 0.15 * this.aiLevel);
       if (!boost && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 && absDiff < 0.22 && car.boost > 0.55) {
         car.aiBoostTimer = 0.4 + Math.random() * 0.3;
-        car.aiBoostCooldown = Math.max(1.6, 2.4 + Math.random() * 1.8 - (car.aggression - 1) * 1.4);
+        car.aiBoostCooldown = Math.max(1.6, 2.4 + Math.random() * 1.8 - (aggro - 1) * 1.4);
         boost = true;
       }
 
@@ -2721,9 +2749,10 @@
       if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
       if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
       let boost = car.aiBoostTimer > 0 && car.boost > 0.015;
+      const aggro = car.aggression * (0.85 + 0.15 * this.aiLevel);
       if (!boost && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 && absDiff < 0.2 && bend < 0.25 && car.boost > 0.55) {
         car.aiBoostTimer = 0.4 + Math.random() * 0.3;
-        car.aiBoostCooldown = Math.max(1.6, 2.4 + Math.random() * 1.8 - (car.aggression - 1) * 1.4);
+        car.aiBoostCooldown = Math.max(1.6, 2.4 + Math.random() * 1.8 - (aggro - 1) * 1.4);
         boost = true;
       }
 
@@ -2904,7 +2933,7 @@
 
       // Les IA marquent une courte pause après une charge pour ne pas s'acharner.
       if (!attacker.isPlayer && attacker.aiRest <= 0.15) {
-        attacker.aiRest = 1.3 + Math.random() * 0.9;
+        attacker.aiRest = (1.3 + Math.random() * 0.9) * (2 - this.aiLevel);
         this.pickWander(attacker);
         attacker.target = -1;
         attacker.aiThink = 0;

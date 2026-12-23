@@ -46,6 +46,8 @@ Une manette branchée (Xbox, PlayStation, Switch ou autre manette compatible ave
 
 Le stick gauche permet de doser la direction et l’accélération. Le clavier et les boutons tactiles restent prioritaires quand vous les utilisez en même temps.
 
+En option, le **gyroscope d’une manette DualSense** (ou DualSense Edge) peut servir à tourner : activez « Gyroscope DualSense » dans les **Paramètres**, puis cliquez sur « Connecter une DualSense » et autorisez la manette. Inclinez la manette à gauche ou à droite comme un volant. Elle est recentrée au début de chaque manche. Cette option passe par WebHID : elle demande Chrome, Edge ou Opera sur ordinateur, en HTTPS ou sur `http://localhost` (pas en `file://`). Fermez les autres programmes qui utilisent la manette si l’ouverture échoue. Le stick, le clavier et les boutons tactiles restent prioritaires.
+
 ## Règles
 
 - Une manche dure **90 secondes**, contre **5 adversaires** pilotés par l’ordinateur.
@@ -86,6 +88,8 @@ Le choix est enregistré dans le navigateur (`localStorage`) et s’applique imm
 
 Sur mobile, l’option **Affichage horizontal** fait que la caméra compense l’inclinaison de l’appareil quand vous tournez avec le gyroscope : le décor reste droit et la vue ne change pas. La position au début de la manche sert de point neutre. Le choix reste mémorisé.
 
+L’option **Gyroscope DualSense** ajoute la direction au gyroscope d’une manette DualSense lue par WebHID. Le choix reste mémorisé et le bouton « Connecter une DualSense » ouvre le sélecteur du navigateur. Une manette déjà autorisée se reconnecte seule au chargement de la page. Les boutons, sticks et gâchettes continuent de fonctionner.
+
 L’option **Mode simulation** rend l’accélérateur progressif pour tous les pilotes : plus vous l’enfoncez (gâchette de la manette) ou plus vous le maintenez (clavier, bouton tactile), plus le niveau monte et plus la vitesse maximale augmente. Le niveau met environ trois secondes à atteindre son maximum et redescend vite quand vous relâchez. À fond, la vitesse dépasse la vitesse normale (48 au lieu de 30) et le turbo l’augmente encore. Les adversaires ont les mêmes capacités d’accélération que vous : la progression s’applique aussi à eux. Le choix reste mémorisé.
 
 ## Technique
@@ -96,5 +100,7 @@ L’option **Mode simulation** rend l’accélérateur progressif pour tous les 
 - `js/renderer.js` : contexte WebGL, shaders GLSL, génération des maillages, arène, obstacles, voitures et particules.
 - `js/audio.js` : sons (chocs, turbo, compte à rebours) et ronflement du moteur synthétisés avec l’API Web Audio.
 - `js/game.js` : boucle de jeu, physique arcade, collisions, terrains et obstacles, IA, score, caméra et interface.
+- `js/dualsense/` : modules ES de [herveheritier/dualSenseGyro](https://github.com/herveheritier/dualSenseGyro) (lecture WebHID de la DualSense, calibration, gyroscope et orientation), copiés tels quels dans le projet.
+- `js/dualsense-bridge.js` : pont entre le jeu et les modules dualSenseGyro (connexion, reconnexion, recentrage, état de la manette).
 
-Aucun CDN, aucune police distante et aucune dépendance npm ne sont utilisés par le jeu.
+Aucun CDN, aucune police distante et aucune dépendance npm ne sont utilisés par le jeu. La seule bibliothèque tierce est dualSenseGyro, incluse dans le dépôt.

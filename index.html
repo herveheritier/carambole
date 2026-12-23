@@ -256,6 +256,23 @@
           </div>
         </fieldset>
 
+        <fieldset class="quality-group">
+          <legend>Manette DualSense (gyroscope)</legend>
+          <div class="quality-options">
+            <label class="quality-option">
+              <input type="checkbox" id="dualsense-gyro">
+              <span class="quality-box">
+                <span class="quality-name">Gyroscope DualSense</span>
+                <span class="quality-desc">Option : inclinez la manette à gauche ou à droite pour tourner, comme un volant. La manette est recentrée au début de chaque manche. Le stick, le clavier et les boutons tactiles restent prioritaires. Connexion par WebHID (Chrome, Edge ou Opera sur ordinateur, en HTTPS ou sur localhost).</span>
+              </span>
+            </label>
+          </div>
+          <div class="button-row dualsense-row">
+            <button id="dualsense-connect" class="btn btn-ghost" type="button">Connecter une DualSense</button>
+          </div>
+          <p id="dualsense-note" class="quality-note" aria-live="polite"></p>
+        </fieldset>
+
         <fieldset class="quality-group controls-group">
           <legend>Commandes</legend>
           <ul class="control-list">
@@ -265,6 +282,7 @@
             <li><span class="keys"><kbd>M</kbd></span><span>Couper le son</span></li>
             <li><span class="keys"><kbd class="wide">Manette</kbd></span><span>Stick gauche ou croix pour conduire. RT ou A pour accélérer. LT ou B pour freiner. RB ou X pour le turbo. Start pour pause.</span></li>
             <li><span class="keys"><kbd class="wide">Mobile</kbd></span><span>Inclinez l’appareil à gauche ou à droite pour tourner quand le gyroscope est disponible. Activez « Affichage horizontal » ci-dessus pour que la caméra compense l’inclinaison du mobile et garde toujours la même vue. Les boutons tactiles et la manette restent prioritaires.</span></li>
+            <li><span class="keys"><kbd class="wide">DualSense</kbd></span><span>Activez « Gyroscope DualSense » ci-dessus, puis connectez la manette : inclinez-la à gauche ou à droite pour tourner. Le stick, le clavier et les boutons tactiles restent prioritaires.</span></li>
           </ul>
         </fieldset>
 
@@ -336,5 +354,6 @@
   <script src="js/audio.js"></script>
   <script src="js/renderer.js"></script>
   <script src="js/game.js"></script>
+  <script type="module" src="js/dualsense-bridge.js"></script>
 </body>
 </html>

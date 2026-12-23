@@ -1058,6 +1058,15 @@ kbd.wide {
   text-align: right;
 }
 
+.dualsense-row {
+  margin-top: 12px;
+}
+
+.dualsense-row .btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .quality-note {
   margin: 16px 0 4px;
   color: #e3e4fb;

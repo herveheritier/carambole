@@ -483,6 +483,9 @@
         deviceNote: $('device-note'),
         horizontalView: $('horizontal-view'),
         simulation: $('simulation-mode'),
+        dualsenseGyro: $('dualsense-gyro'),
+        dualsenseConnect: $('dualsense-connect'),
+        dualsenseNote: $('dualsense-note'),
         cameraNote: $('camera-note'),
         arenaNote: $('arena-note'),
         raceHud: $('race-hud'),
@@ -565,6 +568,8 @@
       this.pad = { steer: 0, gas: 0, brake: 0, boost: false };
       this.padStart = false;
       this.padConnected = false;
+      // Gyroscope de la manette DualSense, lu via WebHID (dualSenseGyro).
+      this.dualsense = { api: null, supported: false, connected: false, steer: 0, roll: 0, error: '' };
       this.gyro = {
         available: typeof global.DeviceOrientationEvent !== 'undefined',
         listening: false,
@@ -606,6 +611,7 @@
       this.qualityMode = this.loadQualityMode();
       this.horizontalView = this.loadHorizontalView();
       this.simulation = this.loadSimulation();
+      this.dualsenseGyro = this.loadDualsenseGyro();
       this.cameraMode = this.loadCameraMode();
       this.activeTier = this.detectedTier;
       this.autoScale = 1;
@@ -631,6 +637,8 @@
       this.applyQuality();
       this.applyHorizontalView();
       this.applySimulation();
+      this.applyDualsenseGyro();
+      this.initDualsense();
       this.syncCameraUI();
       this.syncArenaUI();
 
@@ -806,7 +814,7 @@
 
     saveQualityMode() {
       try {
-        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, horizontalView: this.horizontalView, simulation: this.simulation, camera: this.cameraMode }));
+        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, horizontalView: this.horizontalView, simulation: this.simulation, dualsenseGyro: this.dualsenseGyro, camera: this.cameraMode }));
       } catch (err) { /* stockage indisponible */ }
     }
 
@@ -834,6 +842,117 @@
     // La caméra compense le roulis de l'appareil pour garder toujours la même vue.
     applyHorizontalView() {
       if (this.dom.horizontalView) this.dom.horizontalView.checked = !!this.horizontalView;
+    }
+
+    loadDualsenseGyro() {
+      try {
+        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          return !!(data && data.dualsenseGyro);
+        }
+      } catch (err) { /* stockage indisponible */ }
+      return false;
+    }
+
+    applyDualsenseGyro() {
+      if (this.dom.dualsenseGyro) this.dom.dualsenseGyro.checked = !!this.dualsenseGyro;
+    }
+
+    initDualsense() {
+      const self = this;
+      const attach = function (api) {
+        if (!api || self.dualsense.api === api) return;
+        self.dualsense.api = api;
+        self.dualsense.supported = !!api.supported;
+        api.onStatus(function () {
+          self.syncDualsenseStatus();
+        });
+        self.syncDualsenseStatus();
+        if (self.dualsenseGyro && api.supported) {
+          api.autoConnect().then(function () {
+            self.syncDualsenseStatus();
+          }).catch(function () {
+            self.syncDualsenseStatus();
+          });
+        }
+      };
+      if (global.CaramboleDualSense) attach(global.CaramboleDualSense);
+      global.addEventListener('caramboleds-ready', function () {
+        attach(global.CaramboleDualSense);
+      });
+      this.syncDualsenseStatus();
+    }
+
+    syncDualsenseStatus() {
+      const d = this.dualsense;
+      const api = d.api;
+      d.supported = !!(api && api.supported);
+      d.connected = !!(api && api.connected);
+      if (!d.connected) d.steer = 0;
+      if (this.dom.dualsenseConnect) this.dom.dualsenseConnect.disabled = !d.supported;
+      const note = this.dom.dualsenseNote;
+      if (!note) return;
+      if (d.error) {
+        note.textContent = d.error;
+      } else if (!d.supported) {
+        note.textContent = 'WebHID n’est pas disponible dans ce navigateur. Utilisez Chrome, Edge ou Opera sur ordinateur, en HTTPS ou sur localhost.';
+      } else if (!this.dualsenseGyro) {
+        note.textContent = 'Option désactivée : cochez la case pour utiliser le gyroscope d’une manette DualSense.';
+      } else if (d.connected) {
+        note.textContent = 'Manette connectée' + (api.name ? ' (' + api.name + ')' : '') + '. Inclinez-la à gauche ou à droite pour tourner ; elle est recentrée au début de chaque manche.';
+      } else {
+        note.textContent = 'Branchez la manette puis cliquez sur « Connecter une DualSense » et autorisez-la dans la fenêtre du navigateur.';
+      }
+    }
+
+    setDualsenseGyro(on) {
+      on = !!on;
+      if (on === this.dualsenseGyro) return;
+      this.dualsenseGyro = on;
+      this.dualsense.error = '';
+      this.saveQualityMode();
+      this.applyDualsenseGyro();
+      const api = this.dualsense.api;
+      const self = this;
+      if (api && api.supported) {
+        if (on) {
+          api.autoConnect().then(function () {
+            self.syncDualsenseStatus();
+          }).catch(function () {
+            self.syncDualsenseStatus();
+          });
+        } else {
+          this.dualsense.steer = 0;
+          api.disconnect();
+        }
+      }
+      this.syncDualsenseStatus();
+      this.audio.resume();
+      this.audio.click();
+    }
+
+    connectDualsense() {
+      const api = this.dualsense.api;
+      if (!api || !api.supported) {
+        this.syncDualsenseStatus();
+        return;
+      }
+      if (!this.dualsenseGyro) {
+        this.dualsenseGyro = true;
+        this.saveQualityMode();
+        this.applyDualsenseGyro();
+      }
+      this.dualsense.error = '';
+      const self = this;
+      api.connect().then(function () {
+        self.syncDualsenseStatus();
+      }).catch(function (err) {
+        self.dualsense.error = (err && err.message) ? err.message : 'Connexion de la manette impossible.';
+        self.syncDualsenseStatus();
+      });
+      this.audio.resume();
+      this.audio.click();
     }
 
     loadSimulation() {
@@ -1064,6 +1183,18 @@
         });
       }
 
+      if (this.dom.dualsenseGyro) {
+        this.dom.dualsenseGyro.addEventListener('change', function () {
+          self.setDualsenseGyro(self.dom.dualsenseGyro.checked);
+        });
+      }
+
+      if (this.dom.dualsenseConnect) {
+        this.dom.dualsenseConnect.addEventListener('click', function () {
+          self.connectDualsense();
+        });
+      }
+
       for (let i = 0; i < this.cameraRadios.length; i++) {
         (function (radio) {
           radio.addEventListener('change', function () {
@@ -1264,6 +1395,7 @@
         this.gyro.neutral = null;
         this.gyro.neutralRoll = null;
       }
+      if (this.dualsense) this.dualsense.steer = 0;
       this.cameraRoll = 0;
       if (this.camera) this.camera.roll = 0;
     }
@@ -1272,7 +1404,8 @@
       const k = this.keys, t = this.touch, p = this.pad;
       const keyThrottle = ((k.up || t.up) ? 1 : 0) - ((k.down || t.down) ? 1 : 0);
       const keySteer = ((k.left || t.left) ? 1 : 0) - ((k.right || t.right) ? 1 : 0);
-      const gyroSteer = this.gyro && this.gyro.listening ? this.gyro.steer : 0;
+      const dsSteer = this.dualsenseGyro && this.dualsense.connected ? this.dualsense.steer : 0;
+      const gyroSteer = dsSteer !== 0 ? dsSteer : (this.gyro && this.gyro.listening ? this.gyro.steer : 0);
       // Sur mobile, le bouton Turbo fait aussi accélérer.
       const touchThrottle = t.boost ? 1 : (keyThrottle !== 0 ? keyThrottle : M.clamp(p.gas - p.brake, -1, 1));
       return {
@@ -1350,19 +1483,41 @@
       if (flat > 0.2) g.roll = roll;
     }
 
+    /* ---------------- Gyroscope DualSense ---------------- */
+
+    updateDualsenseGyro(dt) {
+      const d = this.dualsense;
+      const api = d.api;
+      let target = 0;
+      if (this.dualsenseGyro && d.connected && api && api.state && api.state.motion && api.state.orientation) {
+        const o = api.state.orientation;
+        // Roulis autour de l’axe Z (vers le joueur) : incliner la manette à gauche donne un angle positif.
+        const roll = Math.atan2(2 * (o.w * o.z + o.x * o.y), 1 - 2 * (o.y * o.y + o.z * o.z));
+        d.roll = roll;
+        const mag = M.clamp((Math.abs(roll) - 0.1) / 0.55, 0, 1);
+        target = roll > 0 ? mag : -mag;
+      }
+      d.steer += (target - d.steer) * (1 - Math.exp(-12 * dt));
+      if (Math.abs(d.steer) < 0.002) d.steer = 0;
+    }
+
     /* ---------------- Manette ---------------- */
 
     pollGamepad() {
       const nav = global.navigator;
-      if (!nav || typeof nav.getGamepads !== 'function') return;
-      let list = null;
-      try { list = nav.getGamepads(); } catch (err) { return; }
       let active = null;
-      for (let i = 0; list && i < list.length; i++) {
-        if (list[i] && list[i].connected !== false) { active = list[i]; break; }
+      if (nav && typeof nav.getGamepads === 'function') {
+        let list = null;
+        try { list = nav.getGamepads(); } catch (err) { list = null; }
+        for (let i = 0; list && i < list.length; i++) {
+          if (list[i] && list[i].connected !== false) { active = list[i]; break; }
+        }
       }
       const pad = this.pad;
-      if (!active) {
+      const ds = this.dualsense;
+      // Repli WebHID : la manette ouverte par WebHID peut disparaître de l’API Gamepad.
+      const dsState = (this.dualsenseGyro && ds && ds.connected && ds.api) ? ds.api.state : null;
+      if (!active && !dsState) {
         this.padConnected = false;
         this.padStart = false;
         pad.steer = 0;
@@ -1373,43 +1528,69 @@
       }
       this.padConnected = true;
 
-      const buttons = active.buttons || [];
-      const axes = active.axes || [];
-      const btn = function (i) {
-        const b = buttons[i];
-        if (!b) return 0;
-        return typeof b === 'object' ? (b.value || 0) : (b ? 1 : 0);
-      };
       const dead = function (v) {
         if (Math.abs(v) < 0.16) return 0;
         return M.clamp((v - Math.sign(v) * 0.16) / 0.84, -1, 1);
       };
 
-      // Stick gauche : X pour tourner (gauche = négatif), Y pour avancer / reculer (haut = négatif).
-      const sx = dead(axes[0] || 0);
-      const sy = dead(axes[1] || 0);
+      let steer = 0;
+      let gas = 0;
+      let brake = 0;
+      let boost = false;
+      let startDown = false;
 
-      let steer = -sx;
-      if (btn(14) > 0.5) steer = 1;
-      else if (btn(15) > 0.5) steer = -1;
-
-      // Gâchette droite (7), A (0) ou croix haut (12) pour accélérer.
-      // Gâchette gauche (6), B (1) ou croix bas (13) pour freiner / reculer.
-      let gas = Math.max(btn(7), btn(0));
-      let brake = Math.max(btn(6), btn(1));
-      if (sy < 0) gas = Math.max(gas, -sy);
-      else if (sy > 0) brake = Math.max(brake, sy);
-      if (btn(12) > 0.5) gas = 1;
-      if (btn(13) > 0.5) brake = 1;
+      if (active) {
+        const buttons = active.buttons || [];
+        const axes = active.axes || [];
+        const btn = function (i) {
+          const b = buttons[i];
+          if (!b) return 0;
+          return typeof b === 'object' ? (b.value || 0) : (b ? 1 : 0);
+        };
+        // Stick gauche : X pour tourner (gauche = négatif), Y pour avancer / reculer (haut = négatif).
+        const sx = dead(axes[0] || 0);
+        const sy = dead(axes[1] || 0);
+        steer = -sx;
+        if (btn(14) > 0.5) steer = 1;
+        else if (btn(15) > 0.5) steer = -1;
+        // Gâchette droite (7), A (0) ou croix haut (12) pour accélérer.
+        // Gâchette gauche (6), B (1) ou croix bas (13) pour freiner / reculer.
+        gas = Math.max(btn(7), btn(0));
+        brake = Math.max(btn(6), btn(1));
+        if (sy < 0) gas = Math.max(gas, -sy);
+        else if (sy > 0) brake = Math.max(brake, sy);
+        if (btn(12) > 0.5) gas = 1;
+        if (btn(13) > 0.5) brake = 1;
+        // Turbo : gâchette droite haute RB (5) ou X / carré (2).
+        boost = btn(5) > 0.5 || btn(2) > 0.5;
+        // Bouton Start (9) : démarrer, mettre en pause ou reprendre.
+        startDown = btn(9) > 0.5;
+      } else {
+        const b = dsState.buttons || {};
+        const left = (dsState.sticks && dsState.sticks.left) || { x: 0, y: 0 };
+        const tr = dsState.triggers || {};
+        const r2 = tr.right && typeof tr.right.value === 'number' ? tr.right.value : 0;
+        const l2 = tr.left && typeof tr.left.value === 'number' ? tr.left.value : 0;
+        const sx = dead(left.x || 0);
+        const sy = dead(-(left.y || 0)); // API Gamepad : Y vers le bas.
+        steer = -sx;
+        if (b.left) steer = 1;
+        else if (b.right) steer = -1;
+        gas = Math.max(r2, b.cross ? 1 : 0);
+        brake = Math.max(l2, b.circle ? 1 : 0);
+        if (sy < 0) gas = Math.max(gas, -sy);
+        else if (sy > 0) brake = Math.max(brake, sy);
+        if (b.up) gas = 1;
+        if (b.down) brake = 1;
+        boost = !!(b.r1 || b.square);
+        startDown = !!b.options;
+      }
 
       pad.steer = M.clamp(steer, -1, 1);
       pad.gas = M.clamp(gas, 0, 1);
       pad.brake = M.clamp(brake, 0, 1);
-      // Turbo : gâchette droite haute RB (5) ou X / carré (2).
-      pad.boost = btn(5) > 0.5 || btn(2) > 0.5;
+      pad.boost = boost;
 
-      // Bouton Start (9) : démarrer, mettre en pause ou reprendre.
-      const startDown = btn(9) > 0.5;
       if (startDown && !this.padStart) this.onGamepadStart();
       this.padStart = startDown;
     }
@@ -1497,6 +1678,10 @@
       }
 
       this.matchTime = MATCH_TIME;
+      // Recentrage du gyroscope DualSense : la position actuelle devient le point neutre.
+      if (this.dualsense && this.dualsense.api && this.dualsense.connected) {
+        this.dualsense.api.recenter(60);
+      }
       this.playTime = 0;
       this.goFlash = 0;
       this.confettiTimer = 0;
@@ -1750,6 +1935,7 @@
       this.time += dt;
       this.trackPerformance(dt);
       this.pollGamepad();
+      this.updateDualsenseGyro(dt);
 
       if (this.state === 'countdown') {
         this.updateCountdown(dt);

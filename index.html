@@ -263,12 +263,29 @@
               <input type="checkbox" id="dualsense-gyro">
               <span class="quality-box">
                 <span class="quality-name">Gyroscope DualSense</span>
-                <span class="quality-desc">Option : inclinez la manette à gauche ou à droite pour tourner, comme un volant. La manette est recentrée au début de chaque manche. Le stick, le clavier et les boutons tactiles restent prioritaires. Connexion par WebHID (Chrome, Edge ou Opera sur ordinateur, en HTTPS ou sur localhost).</span>
+                <span class="quality-desc">Option : inclinez ou pivotez la manette pour tourner, selon l’axe choisi ci-dessous. La direction vient de l’accéléromètre : inclinez la manette. « Calibrer le gyroscope » mémorise l’inclinaison neutre ; le réglage reste enregistré. « Tester le gyroscope » affiche la direction et les valeurs de l’accéléromètre en direct pour vérifier le résultat. « Recentrer » choisit une nouvelle position neutre. La manette est aussi recentrée au début de chaque manche. Le stick, le clavier et les boutons tactiles restent prioritaires. Connexion par WebHID (Chrome, Edge ou Opera sur ordinateur, en HTTPS ou sur localhost).</span>
               </span>
             </label>
           </div>
+          <div class="dualsense-row dualsense-field">
+            <label for="dualsense-axis">Axe du gyroscope</label>
+            <select id="dualsense-axis">
+              <option value="roll">Roulis (Z) — incliner à gauche ou à droite</option>
+              <option value="yaw">Lacet (Y) — pivoter à gauche ou à droite</option>
+              <option value="pitch">Tangage (X) — pencher en avant ou en arrière</option>
+            </select>
+          </div>
           <div class="button-row dualsense-row">
             <button id="dualsense-connect" class="btn btn-ghost" type="button">Connecter une DualSense</button>
+            <button id="dualsense-calibrate" class="btn btn-ghost" type="button">Calibrer le gyroscope</button>
+            <button id="dualsense-recenter" class="btn btn-ghost" type="button">Recentrer</button>
+            <button id="dualsense-test-toggle" class="btn btn-ghost" type="button" aria-pressed="false">Tester le gyroscope</button>
+          </div>
+          <div id="dualsense-test-panel" class="dualsense-test hidden">
+            <div class="dualsense-test-track" aria-hidden="true"><span id="dualsense-test-marker"></span></div>
+            <p id="dualsense-test-readout" class="quality-note"></p>
+            <p id="dualsense-test-rates" class="quality-note"></p>
+            <p id="dualsense-test-bias" class="quality-note"></p>
           </div>
           <p id="dualsense-note" class="quality-note" aria-live="polite"></p>
         </fieldset>
@@ -282,7 +299,7 @@
             <li><span class="keys"><kbd>M</kbd></span><span>Couper le son</span></li>
             <li><span class="keys"><kbd class="wide">Manette</kbd></span><span>Stick gauche ou croix pour conduire. RT ou A pour accélérer. LT ou B pour freiner. RB ou X pour le turbo. Start pour pause.</span></li>
             <li><span class="keys"><kbd class="wide">Mobile</kbd></span><span>Inclinez l’appareil à gauche ou à droite pour tourner quand le gyroscope est disponible. Activez « Affichage horizontal » ci-dessus pour que la caméra compense l’inclinaison du mobile et garde toujours la même vue. Les boutons tactiles et la manette restent prioritaires.</span></li>
-            <li><span class="keys"><kbd class="wide">DualSense</kbd></span><span>Activez « Gyroscope DualSense » ci-dessus, puis connectez la manette : inclinez-la à gauche ou à droite pour tourner. Le stick, le clavier et les boutons tactiles restent prioritaires.</span></li>
+            <li><span class="keys"><kbd class="wide">DualSense</kbd></span><span>Activez « Gyroscope DualSense » ci-dessus, puis connectez la manette : inclinez-la selon l’axe choisi pour tourner. « Calibrer le gyroscope » enregistre l’inclinaison neutre en gardant la manette immobile, et « Recentrer » définit la position neutre. Le stick, le clavier et les boutons tactiles restent prioritaires.</span></li>
           </ul>
         </fieldset>
 

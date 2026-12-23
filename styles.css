@@ -1062,9 +1062,71 @@ kbd.wide {
   margin-top: 12px;
 }
 
+.dualsense-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  color: #c1c4e3;
+  font-size: 0.8rem;
+}
+
+.dualsense-field select {
+  font: inherit;
+  color: #f1f0ff;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  padding: 8px 10px;
+  max-width: 100%;
+  cursor: pointer;
+}
+
 .dualsense-row .btn[disabled] {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.dualsense-test {
+  max-width: 440px;
+  margin: 14px auto 0;
+}
+
+.dualsense-test-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.dualsense-test-track::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.dualsense-test-track span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 12px rgba(46, 230, 255, 0.7);
+}
+
+.dualsense-test .quality-note {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 0.78rem;
 }
 
 .quality-note {

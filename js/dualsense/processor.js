@@ -41,6 +41,7 @@ export class DualSenseProcessor {
       : 0.1;
     this._motion = new MotionTracker();
     this._gyroBias = { x: 0, y: 0, z: 0 };
+    this._accelBias = null;
     this._gyroCalibration = null;
     this._prevTicks = null;
     this._prevNow = null;
@@ -70,6 +71,48 @@ export class DualSenseProcessor {
     return this;
   }
 
+  /** Biais gyro utilisateur mesuré par recentrage (en °/s). */
+  get gyroBias() {
+    return { ...this._gyroBias };
+  }
+
+  /**
+   * Applique un biais gyro mesuré par l'utilisateur (en °/s).
+   * À appeler après recenter(0) pour conserver l'orientation remise à zéro.
+   *
+   * @param {{x:number,y:number,z:number}} bias
+   */
+  setGyroBias(bias) {
+    if (!bias) return this;
+    const x = Number(bias.x);
+    const y = Number(bias.y);
+    const z = Number(bias.z);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return this;
+    this._gyroBias = { x, y, z };
+    return this;
+  }
+
+  /** Vecteur accéléromètre moyen (en g) mesuré pendant le calibrage, ou null. */
+  get accelBias() {
+    return this._accelBias ? { ...this._accelBias } : null;
+  }
+
+  /**
+   * Applique un vecteur accéléromètre de référence (en g).
+   * À appeler après recenter(0) pour conserver l'orientation remise à zéro.
+   *
+   * @param {{x:number,y:number,z:number}} bias
+   */
+  setAccelBias(bias) {
+    if (!bias) return this;
+    const x = Number(bias.x);
+    const y = Number(bias.y);
+    const z = Number(bias.z);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return this;
+    this._accelBias = { x, y, z };
+    return this;
+  }
+
   /**
    * Réinitialise l'orientation, le biais gyro, le recentrage et la base de temps.
    * À appeler à chaque nouvelle connexion ou après une coupure.
@@ -77,6 +120,7 @@ export class DualSenseProcessor {
   resetMotion() {
     this._motion.reset();
     this._gyroBias = { x: 0, y: 0, z: 0 };
+    this._accelBias = null;
     this._gyroCalibration = null;
     this._prevTicks = null;
     this._prevNow = null;
@@ -99,6 +143,9 @@ export class DualSenseProcessor {
         sumX: 0,
         sumY: 0,
         sumZ: 0,
+        sumAX: 0,
+        sumAY: 0,
+        sumAZ: 0,
       };
     }
     return this;
@@ -118,18 +165,31 @@ export class DualSenseProcessor {
     if (!state.motion) return state;
 
     const rawGyro = state.motion.gyro;
+    const rawAccel = state.motion.accel;
     const session = this._gyroCalibration;
 
     if (session) {
       session.sumX += rawGyro.x;
       session.sumY += rawGyro.y;
       session.sumZ += rawGyro.z;
+      if (rawAccel) {
+        session.sumAX += rawAccel.x;
+        session.sumAY += rawAccel.y;
+        session.sumAZ += rawAccel.z;
+      }
       session.count += 1;
       this._gyroBias = {
         x: session.sumX / session.count,
         y: session.sumY / session.count,
         z: session.sumZ / session.count,
       };
+      if (rawAccel) {
+        this._accelBias = {
+          x: session.sumAX / session.count,
+          y: session.sumAY / session.count,
+          z: session.sumAZ / session.count,
+        };
+      }
       if (session.count >= session.target) {
         this._gyroCalibration = null;
       }

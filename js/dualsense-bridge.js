@@ -72,6 +72,43 @@ const bridge = {
 
   recenter(samples) {
     if (controller.connected) controller.recenter(samples === undefined ? 60 : samples);
+  },
+
+  // Calibrage utilisateur : moyenne les capteurs sur `samples` rapports (manette immobile).
+  calibrate(samples) {
+    if (controller.connected) controller.recenter(samples === undefined ? 500 : samples);
+  },
+
+  get calibrating() {
+    return controller.connected && controller.processor.isCalibrating;
+  },
+
+  get calibrationProgress() {
+    return controller.processor ? controller.processor.calibrationProgress : null;
+  },
+
+  get gyroBias() {
+    const bias = controller.processor ? controller.processor.gyroBias : null;
+    return bias ? { x: bias.x, y: bias.y, z: bias.z } : null;
+  },
+
+  // Vecteur accéléromètre moyen (en g) mesuré pendant le calibrage.
+  get accelBias() {
+    const bias = controller.processor ? controller.processor.accelBias : null;
+    return bias ? { x: bias.x, y: bias.y, z: bias.z } : null;
+  },
+
+  // Remet l'orientation à zéro et applique un vecteur de référence enregistré.
+  useUserBias(bias) {
+    if (!controller.connected || !bias) return false;
+    const x = Number(bias.x);
+    const y = Number(bias.y);
+    const z = Number(bias.z);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return false;
+    controller.recenter(0);
+    controller.processor.setGyroBias({ x, y, z });
+    controller.processor.setAccelBias({ x, y, z });
+    return true;
   }
 };
 

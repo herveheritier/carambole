@@ -484,7 +484,16 @@
         horizontalView: $('horizontal-view'),
         simulation: $('simulation-mode'),
         dualsenseGyro: $('dualsense-gyro'),
+        dualsenseAxis: $('dualsense-axis'),
         dualsenseConnect: $('dualsense-connect'),
+        dualsenseCalibrate: $('dualsense-calibrate'),
+        dualsenseRecenter: $('dualsense-recenter'),
+        dualsenseTestToggle: $('dualsense-test-toggle'),
+        dualsenseTestPanel: $('dualsense-test-panel'),
+        dualsenseTestMarker: $('dualsense-test-marker'),
+        dualsenseTestReadout: $('dualsense-test-readout'),
+        dualsenseTestRates: $('dualsense-test-rates'),
+        dualsenseTestBias: $('dualsense-test-bias'),
         dualsenseNote: $('dualsense-note'),
         cameraNote: $('camera-note'),
         arenaNote: $('arena-note'),
@@ -569,7 +578,7 @@
       this.padStart = false;
       this.padConnected = false;
       // Gyroscope de la manette DualSense, lu via WebHID (dualSenseGyro).
-      this.dualsense = { api: null, supported: false, connected: false, steer: 0, roll: 0, error: '' };
+      this.dualsense = { api: null, supported: false, connected: false, steer: 0, roll: 0, error: '', calibrating: false, calibrationPercent: -1, calibrationStart: 0, testing: false, testNext: 0 };
       this.gyro = {
         available: typeof global.DeviceOrientationEvent !== 'undefined',
         listening: false,
@@ -612,6 +621,8 @@
       this.horizontalView = this.loadHorizontalView();
       this.simulation = this.loadSimulation();
       this.dualsenseGyro = this.loadDualsenseGyro();
+      this.dualsenseGyroAxis = this.loadDualsenseAxis();
+      this.dualsenseBias = this.loadDualsenseBias();
       this.cameraMode = this.loadCameraMode();
       this.activeTier = this.detectedTier;
       this.autoScale = 1;
@@ -814,7 +825,7 @@
 
     saveQualityMode() {
       try {
-        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, horizontalView: this.horizontalView, simulation: this.simulation, dualsenseGyro: this.dualsenseGyro, camera: this.cameraMode }));
+        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, horizontalView: this.horizontalView, simulation: this.simulation, dualsenseGyro: this.dualsenseGyro, dualsenseAxis: this.dualsenseGyroAxis, dualsenseBias: this.dualsenseBias, camera: this.cameraMode }));
       } catch (err) { /* stockage indisponible */ }
     }
 
@@ -855,8 +866,188 @@
       return false;
     }
 
+    loadDualsenseAxis() {
+      try {
+        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          const axis = data && data.dualsenseAxis;
+          if (axis === 'roll' || axis === 'yaw' || axis === 'pitch') return axis;
+        }
+      } catch (err) { /* stockage indisponible */ }
+      return 'roll';
+    }
+
+    loadDualsenseBias() {
+      try {
+        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          const b = data && data.dualsenseBias;
+          // Nouveau format : vecteur accéléromètre de référence (g), de norme proche de 1.
+          // Les anciens biais gyro (°/s, proches de zéro) sont ignorés.
+          if (b && typeof b.x === 'number' && typeof b.y === 'number' && typeof b.z === 'number' &&
+              isFinite(b.x) && isFinite(b.y) && isFinite(b.z) &&
+              Math.abs(b.x) < 5 && Math.abs(b.y) < 5 && Math.abs(b.z) < 5) {
+            const mag = Math.hypot(b.x, b.y, b.z);
+            if (mag > 0.3 && mag < 3) return { x: b.x, y: b.y, z: b.z };
+          }
+        }
+      } catch (err) { /* stockage indisponible */ }
+      return null;
+    }
+
     applyDualsenseGyro() {
       if (this.dom.dualsenseGyro) this.dom.dualsenseGyro.checked = !!this.dualsenseGyro;
+      if (this.dom.dualsenseAxis) this.dom.dualsenseAxis.value = this.dualsenseGyroAxis;
+    }
+
+    syncDualsenseControls() {
+      const d = this.dualsense;
+      const busy = !!(d && d.calibrating);
+      if (this.dom.dualsenseConnect) this.dom.dualsenseConnect.disabled = !d.supported || busy;
+      if (this.dom.dualsenseCalibrate) this.dom.dualsenseCalibrate.disabled = !(d.supported && d.connected) || busy;
+      if (this.dom.dualsenseRecenter) this.dom.dualsenseRecenter.disabled = !(d.supported && d.connected) || busy;
+      if (this.dom.dualsenseAxis) this.dom.dualsenseAxis.disabled = busy;
+      // Le test en direct n’a de sens que manette connectée et option active.
+      if (d.testing && (!d.supported || !d.connected || !this.dualsenseGyro)) d.testing = false;
+      if (this.dom.dualsenseTestToggle) {
+        this.dom.dualsenseTestToggle.disabled = !(d.supported && d.connected) || busy;
+        this.dom.dualsenseTestToggle.textContent = d.testing ? 'Arrêter le test' : 'Tester le gyroscope';
+        this.dom.dualsenseTestToggle.setAttribute('aria-pressed', d.testing ? 'true' : 'false');
+      }
+      if (this.dom.dualsenseTestPanel) this.dom.dualsenseTestPanel.classList.toggle('hidden', !d.testing);
+    }
+
+    toggleDualsenseTest() {
+      const d = this.dualsense;
+      const api = d.api;
+      if (!api || !d.connected || d.calibrating) return;
+      d.testing = !d.testing;
+      d.testNext = 0;
+      this.syncDualsenseControls();
+      if (d.testing) this.updateDualsenseTest(api, true);
+      this.audio.resume();
+      this.audio.click();
+    }
+
+    // Affiche en direct l’angle, la direction et la vitesse gyro pour vérifier le calibrage.
+    updateDualsenseTest(api, force) {
+      const d = this.dualsense;
+      if (!d.testing) return;
+      const now = performance.now();
+      if (!force && now < d.testNext) return;
+      d.testNext = now + 60;
+      const DEG = 180 / Math.PI;
+      const labels = { roll: 'roulis', yaw: 'lacet', pitch: 'tangage' };
+      const fmt = function (v) {
+        const n = (v === 0 ? 0 : v);
+        return (n > 0 ? '+' : '') + n.toFixed(2);
+      };
+      if (this.dom.dualsenseTestMarker) {
+        // Le jeu utilise un steer positif pour tourner à gauche : la pastille suit le côté de l’inclinaison.
+        this.dom.dualsenseTestMarker.style.left = (50 - M.clamp(d.steer, -1, 1) * 50).toFixed(1) + '%';
+      }
+      const connected = !!(api && d.connected);
+      if (this.dom.dualsenseTestReadout) {
+        if (connected) {
+          this.dom.dualsenseTestReadout.textContent = 'Axe ' + (labels[this.dualsenseGyroAxis] || 'roulis') +
+            ' — angle ' + fmt(d.roll * DEG) + '° — direction ' + fmt(d.steer) + ' (la pastille suit la direction).';
+        } else {
+          this.dom.dualsenseTestReadout.textContent = 'Manette non connectée.';
+        }
+      }
+      const motion = connected && api.state && api.state.motion ? api.state.motion.accel : null;
+      if (this.dom.dualsenseTestRates) {
+        this.dom.dualsenseTestRates.textContent = motion
+          ? 'Accélération (g) : X ' + motion.x.toFixed(2) + ' · Y ' + motion.y.toFixed(2) + ' · Z ' + motion.z.toFixed(2) + '.'
+          : '';
+      }
+      if (this.dom.dualsenseTestBias) {
+        const b = this.dualsenseBias;
+        this.dom.dualsenseTestBias.textContent = b
+          ? 'Référence enregistrée (g) : X ' + b.x.toFixed(2) + ' · Y ' + b.y.toFixed(2) + ' · Z ' + b.z.toFixed(2) + '.'
+          : 'Aucun calibrage enregistré : cliquez sur « Calibrer le gyroscope ».';
+      }
+    }
+
+    setDualsenseAxis(axis) {
+      if (axis !== 'roll' && axis !== 'yaw' && axis !== 'pitch') return;
+      if (axis === this.dualsenseGyroAxis) return;
+      this.dualsenseGyroAxis = axis;
+      this.saveQualityMode();
+      this.applyDualsenseGyro();
+      // La position actuelle devient le point neutre pour le nouvel axe.
+      if (this.dualsense.api && this.dualsense.connected) this.recenterDualsense();
+      this.audio.resume();
+      this.audio.click();
+    }
+
+    recenterDualsense() {
+      const d = this.dualsense;
+      const api = d.api;
+      if (!api || !d.connected || d.calibrating) return;
+      // Un calibrage utilisateur existe : on garde sa correction et on remet juste l’orientation à zéro.
+      if (this.dualsenseBias && api.useUserBias) api.useUserBias(this.dualsenseBias);
+      else api.recenter(60);
+      d.steer = 0;
+      d.roll = 0;
+      if (this.dom.dualsenseNote) {
+        this.dom.dualsenseNote.textContent = 'Position neutre enregistrée : gardez la manette immobile un instant.';
+      }
+      this.audio.resume();
+      this.audio.click();
+    }
+
+    // Calibrage guidé : la manette doit rester immobile pendant la mesure du biais gyro.
+    calibrateDualsense() {
+      const d = this.dualsense;
+      const api = d.api;
+      if (!api || !d.connected || d.calibrating) return;
+      d.calibrating = true;
+      d.calibrationPercent = -1;
+      d.calibrationStart = performance.now();
+      d.steer = 0;
+      d.roll = 0;
+      api.calibrate(500);
+      if (this.dom.dualsenseNote) {
+        this.dom.dualsenseNote.textContent = 'Calibrage en cours : gardez la manette immobile (0 %).';
+      }
+      this.syncDualsenseControls();
+      this.audio.resume();
+      this.audio.click();
+    }
+
+    finishDualsenseCalibration(ok) {
+      const d = this.dualsense;
+      const api = d.api;
+      d.calibrating = false;
+      d.calibrationPercent = -1;
+      d.steer = 0;
+      d.roll = 0;
+      if (ok && api && d.connected) {
+        const bias = api.accelBias;
+        if (bias && isFinite(bias.x) && isFinite(bias.y) && isFinite(bias.z) &&
+            Math.abs(bias.x) < 5 && Math.abs(bias.y) < 5 && Math.abs(bias.z) < 5) {
+          const mag = Math.hypot(bias.x, bias.y, bias.z);
+          if (mag > 0.3 && mag < 3) {
+            this.dualsenseBias = { x: bias.x, y: bias.y, z: bias.z };
+            this.saveQualityMode();
+          }
+        }
+        if (this.dom.dualsenseNote) {
+          this.dom.dualsenseNote.textContent = 'Calibrage terminé : la correction est enregistrée.';
+        }
+      } else {
+        if (api && d.connected) {
+          if (this.dualsenseBias && api.useUserBias) api.useUserBias(this.dualsenseBias);
+          else api.recenter(0);
+        }
+        if (this.dom.dualsenseNote) {
+          this.dom.dualsenseNote.textContent = 'Calibrage interrompu.';
+        }
+      }
+      this.syncDualsenseControls();
     }
 
     initDualsense() {
@@ -866,7 +1057,13 @@
         self.dualsense.api = api;
         self.dualsense.supported = !!api.supported;
         api.onStatus(function () {
+          const wasConnected = self.dualsense.connected;
           self.syncDualsenseStatus();
+          // À la connexion, réapplique le calibrage enregistré par l’utilisateur.
+          if (self.dualsense.connected && !wasConnected && self.dualsenseBias && api.useUserBias) {
+            api.useUserBias(self.dualsenseBias);
+            self.syncDualsenseStatus();
+          }
         });
         self.syncDualsenseStatus();
         if (self.dualsenseGyro && api.supported) {
@@ -889,8 +1086,13 @@
       const api = d.api;
       d.supported = !!(api && api.supported);
       d.connected = !!(api && api.connected);
-      if (!d.connected) d.steer = 0;
-      if (this.dom.dualsenseConnect) this.dom.dualsenseConnect.disabled = !d.supported;
+      if (!d.connected) {
+        d.steer = 0;
+        d.calibrating = false;
+        d.calibrationPercent = -1;
+        d.testing = false;
+      }
+      this.syncDualsenseControls();
       const note = this.dom.dualsenseNote;
       if (!note) return;
       if (d.error) {
@@ -898,9 +1100,9 @@
       } else if (!d.supported) {
         note.textContent = 'WebHID n’est pas disponible dans ce navigateur. Utilisez Chrome, Edge ou Opera sur ordinateur, en HTTPS ou sur localhost.';
       } else if (!this.dualsenseGyro) {
-        note.textContent = 'Option désactivée : cochez la case pour utiliser le gyroscope d’une manette DualSense.';
+        note.textContent = 'Option désactivée : cochez la case pour utiliser l’accéléromètre d’une manette DualSense.';
       } else if (d.connected) {
-        note.textContent = 'Manette connectée' + (api.name ? ' (' + api.name + ')' : '') + '. Inclinez-la à gauche ou à droite pour tourner ; elle est recentrée au début de chaque manche.';
+        note.textContent = 'Manette connectée' + (api.name ? ' (' + api.name + ')' : '') + '. Inclinez la manette selon l’axe choisi' + (this.dualsenseBias ? ' ; calibrage utilisateur actif.' : ' ; la position neutre est reprise au début de chaque manche.');
       } else {
         note.textContent = 'Branchez la manette puis cliquez sur « Connecter une DualSense » et autorisez-la dans la fenêtre du navigateur.';
       }
@@ -924,6 +1126,8 @@
           });
         } else {
           this.dualsense.steer = 0;
+          this.dualsense.calibrating = false;
+          this.dualsense.calibrationPercent = -1;
           api.disconnect();
         }
       }
@@ -1192,6 +1396,30 @@
       if (this.dom.dualsenseConnect) {
         this.dom.dualsenseConnect.addEventListener('click', function () {
           self.connectDualsense();
+        });
+      }
+
+      if (this.dom.dualsenseAxis) {
+        this.dom.dualsenseAxis.addEventListener('change', function () {
+          self.setDualsenseAxis(self.dom.dualsenseAxis.value);
+        });
+      }
+
+      if (this.dom.dualsenseCalibrate) {
+        this.dom.dualsenseCalibrate.addEventListener('click', function () {
+          self.calibrateDualsense();
+        });
+      }
+
+      if (this.dom.dualsenseRecenter) {
+        this.dom.dualsenseRecenter.addEventListener('click', function () {
+          self.recenterDualsense();
+        });
+      }
+
+      if (this.dom.dualsenseTestToggle) {
+        this.dom.dualsenseTestToggle.addEventListener('click', function () {
+          self.toggleDualsenseTest();
         });
       }
 
@@ -1488,17 +1716,58 @@
     updateDualsenseGyro(dt) {
       const d = this.dualsense;
       const api = d.api;
+      // Suivi du calibrage utilisateur en cours.
+      if (d.calibrating) {
+        if (!d.connected || !api || !api.calibrating) {
+          this.finishDualsenseCalibration(true);
+        } else {
+          const prog = api.calibrationProgress;
+          const pct = (prog === null || prog === undefined) ? 0 : Math.round(prog * 100);
+          if (pct !== d.calibrationPercent) {
+            d.calibrationPercent = pct;
+            if (this.dom.dualsenseNote) {
+              this.dom.dualsenseNote.textContent = 'Calibrage en cours : gardez la manette immobile (' + pct + ' %).';
+            }
+          }
+          if (performance.now() - d.calibrationStart > 8000) {
+            this.finishDualsenseCalibration(false);
+          }
+        }
+      }
       let target = 0;
-      if (this.dualsenseGyro && d.connected && api && api.state && api.state.motion && api.state.orientation) {
-        const o = api.state.orientation;
-        // Roulis autour de l’axe Z (vers le joueur) : incliner la manette à gauche donne un angle positif.
-        const roll = Math.atan2(2 * (o.w * o.z + o.x * o.y), 1 - 2 * (o.y * o.y + o.z * o.z));
-        d.roll = roll;
-        const mag = M.clamp((Math.abs(roll) - 0.1) / 0.55, 0, 1);
-        target = roll > 0 ? mag : -mag;
+      // Direction calculée par l’accéléromètre : écart d’inclinaison par rapport au vecteur neutre.
+      if (this.dualsenseGyro && d.connected && !d.calibrating && api && api.state && api.state.motion && api.state.motion.accel && api.accelBias && !api.calibrating) {
+        const a = api.state.motion.accel;
+        const n = api.accelBias;
+        const axis = this.dualsenseGyroAxis;
+        // Inclinaison gauche/droite (autour de l’axe avant) et avant/arrière (autour de l’axe droit).
+        const tiltX = Math.atan2(a.x, Math.hypot(a.y, a.z)) - Math.atan2(n.x, Math.hypot(n.y, n.z));
+        const tiltY = Math.atan2(a.y, Math.hypot(a.x, a.z)) - Math.atan2(n.y, Math.hypot(n.x, n.z));
+        let angle = 0;
+        let dead = 0.1;
+        let range = 0.55;
+        if (axis === 'pitch') {
+          // Tangage : pencher en avant ou en arrière.
+          angle = tiltY;
+          range = 0.5;
+        } else if (axis === 'yaw') {
+          // L’accéléromètre ne mesure pas la rotation autour de la verticale :
+          // l’axe lacet utilise l’inclinaison gauche/droite.
+          angle = -tiltX;
+          dead = 0.12;
+          range = 0.5;
+        } else {
+          // Roulis : incliner la manette à gauche donne un angle positif.
+          angle = -tiltX;
+        }
+        d.roll = angle;
+        const mag = M.clamp((Math.abs(angle) - dead) / range, 0, 1);
+        // Le jeu tourne à gauche avec un steer positif : un angle positif (côté droit) donne un steer négatif.
+        target = angle > 0 ? -mag : mag;
       }
       d.steer += (target - d.steer) * (1 - Math.exp(-12 * dt));
       if (Math.abs(d.steer) < 0.002) d.steer = 0;
+      if (d.testing) this.updateDualsenseTest(api, false);
     }
 
     /* ---------------- Manette ---------------- */
@@ -1679,8 +1948,10 @@
 
       this.matchTime = MATCH_TIME;
       // Recentrage du gyroscope DualSense : la position actuelle devient le point neutre.
+      // Un calibrage utilisateur enregistré est conservé.
       if (this.dualsense && this.dualsense.api && this.dualsense.connected) {
-        this.dualsense.api.recenter(60);
+        if (this.dualsenseBias && this.dualsense.api.useUserBias) this.dualsense.api.useUserBias(this.dualsenseBias);
+        else this.dualsense.api.recenter(60);
       }
       this.playTime = 0;
       this.goFlash = 0;

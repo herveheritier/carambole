@@ -628,7 +628,7 @@
           aiRest: 0, aiWanderX: 0, aiWanderZ: 0,
           gateNext: 0, laps: 0, gatesPassed: 0, px: 0, pz: 0,
           wrongT: 0, wrongWarned: false, laneOffset: ((i % 3) - 1) * 2.2,
-          lastWallHit: -10
+          lastWallHit: -10, lastBumper: null, lastBumperTime: -10
         };
       });
       this.player = this.cars[0];
@@ -2301,6 +2301,8 @@
         car.aiWanderX = 0;
         car.aiWanderZ = 0;
         car.lastWallHit = -10;
+        car.lastBumper = null;
+        car.lastBumperTime = -10;
       }
 
       this.matchTime = MATCH_TIME;
@@ -3247,6 +3249,12 @@
       attacker.hits += 1;
       if (pts > attacker.bestHit) attacker.bestHit = pts;
 
+      // Sur un circuit, mémorise l'auteur de la charge pour créditer son auteur si la victime percute le bord.
+      if (this.race) {
+        victim.lastBumper = attacker;
+        victim.lastBumperTime = now;
+      }
+
       // Le turbo se recharge en frappant.
       attacker.boost = Math.min(1, attacker.boost + 0.1 + closing * 0.004);
       victim.boost = Math.min(1, victim.boost + 0.05 + closing * 0.002);
@@ -3313,6 +3321,7 @@
 
       if (vn > 4 && now - car.lastWallHit > 0.25) {
         car.lastWallHit = now;
+        if (this.race) this.awardWallBump(car, now, vn);
         const power = Math.min(1, vn / 16);
         this.spawnSparks(nx * (limit - 0.15), 0.82, nz * (limit - 0.15), Math.min(18, Math.round(3 + vn * 1.1)), power, [0.3, 0.8, 1.0], nx, nz);
         if (car.isPlayer) {
@@ -3322,6 +3331,28 @@
           const distP = Math.hypot(car.x - this.player.x, car.z - this.player.z);
           if (distP < 18) this.audio.crash((1 - distP / 18) * Math.min(0.4, 0.1 + vn * 0.015));
         }
+      }
+    }
+
+    // Circuit : points à l'attaquant quand sa victime récente est envoyée contre le bord.
+    awardWallBump(car, now, vn) {
+      const attacker = car.lastBumper;
+      if (!attacker || attacker === car) return;
+      if (now - car.lastBumperTime > 2.5) {
+        car.lastBumper = null;
+        return;
+      }
+      car.lastBumper = null;
+      const pts = Math.round((45 + vn * 8) * (attacker.boosting ? 1.3 : 1));
+      attacker.score += pts;
+      attacker.hits += 1;
+      if (pts > attacker.bestHit) attacker.bestHit = pts;
+      attacker.boost = Math.min(1, attacker.boost + 0.08);
+      if (attacker.isPlayer) {
+        this.showToast('+' + pts + ' CONTRE LE BORD !', 'gold');
+        this.audio.hitConfirm();
+      } else if (car.isPlayer) {
+        this.showToast('AÏE ! ' + attacker.name, 'bad');
       }
     }
 
@@ -3347,6 +3378,7 @@
 
       if (vn > 4 && now - car.lastWallHit > 0.25) {
         car.lastWallHit = now;
+        this.awardWallBump(car, now, vn);
         const power = Math.min(1, vn / 16);
         const spx = near.x + nx * limit, spz = near.z + nz * limit;
         this.spawnSparks(spx, near.y + 0.82, spz, Math.min(18, Math.round(3 + vn * 1.1)), power, [1.0, 0.5, 0.75], nx, nz);

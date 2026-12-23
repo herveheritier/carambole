@@ -51,9 +51,10 @@ En option, l’**accéléromètre d’une manette DualSense** (ou DualSense Edge
 ## Règles
 
 - Une manche dure **90 secondes**, contre **5 adversaires** pilotés par l’ordinateur.
-- Percutez un rival lance lancée pour marquer des points. Plus le choc est fort, plus le score est élevé.
+- Percutez un rival lancé pour marquer des points. Plus le choc est fort, plus le score est élevé.
 - Le turbo se vide quand vous l’utilisez et se recharge avec le temps et les charges réussies.
-- Un choc contre la paroi ne rapporte rien : il faut viser les autres voitures.
+- Un choc contre la paroi ne rapporte rien directement : il faut viser les autres voitures.
+- Sur les terrains de **circuit** (Circuit, Grand circuit, Anneau géant, Méga karting, Montagnes russes, Montagnes géantes, Montagnes titan), si vous poussez un rival et qu’il percute le bord du circuit juste après, vous marquez des points. Le joueur comme les adversaires peuvent marquer ces points.
 - Sur les terrains de **circuit** (Circuit, Grand circuit, Anneau géant, Méga karting, Montagnes russes, Montagnes géantes, Montagnes titan), les portes franchies dans le bon ordre et les tours terminés rapportent aussi des points.
 - Le classement final départage les six pilotes.
 

@@ -1211,7 +1211,9 @@
 
       const aspect = this.canvas.width / this.canvas.height;
       const fovRad = cam.fov * Math.PI / 180;
-      const proj = M.perspective(fovRad, aspect, 0.1, 190);
+      // La profondeur de champ suit la taille de l’arène pour les très grands circuits.
+      const farPlane = Math.max(190, (scene.bound || 22.6) * 2.5);
+      const proj = M.perspective(fovRad, aspect, 0.1, farPlane);
       // Inclinaison de la caméra autour de l'axe de visée (compensation du roulis mobile).
       let camUp = [0, 1, 0];
       const roll = cam.roll || 0;

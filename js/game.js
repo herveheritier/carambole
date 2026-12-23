@@ -219,6 +219,41 @@
           [22, 94, 2.0]
         ]
       }
+    },
+    titanmountains: {
+      name: 'Montagnes titan',
+      note: 'Le circuit des records : plus de 2 300 m de piste large de 34 m, montées jusqu’à 20 m et quarante portes.',
+      bound: 240,
+      obstacles: [
+        { shape: 'circle', x: 168, z: 28, r: 10, kind: 'island', color: ACCENT_CYAN },
+        { shape: 'circle', x: -192, z: -30, r: 11, kind: 'island', color: ACCENT_PINK },
+        { shape: 'circle', x: -188, z: 35, r: 9, kind: 'island', color: ACCENT_AMBER },
+        { shape: 'circle', x: -182, z: -92, r: 9, kind: 'island', color: ACCENT_VIOLET },
+        { shape: 'circle', x: -190, z: 95, r: 9, kind: 'island', color: ACCENT_CYAN },
+        { shape: 'circle', x: -70, z: -180, r: 11, kind: 'island', color: ACCENT_AMBER },
+        { shape: 'circle', x: 10, z: -185, r: 12, kind: 'island', color: ACCENT_PINK },
+        { shape: 'circle', x: 90, z: -182, r: 10, kind: 'island', color: ACCENT_VIOLET },
+        { shape: 'circle', x: 140, z: -168, r: 8, kind: 'island', color: ACCENT_CYAN }
+      ].concat(ringPosts(239.2, 24, 0, 0.8, [ACCENT_AMBER, ACCENT_CYAN])),
+      race: {
+        gates: 40, halfSpan: 17, points: 40, lapBonus: 300,
+        // Points de contrôle [x, z, hauteur] : quatre longues rangées en lacets,
+        // reliées par des virages larges, puis un retour par l’est et le nord.
+        path: [
+          [-112, 116, 1.0], [-75, 126, 4.0], [-35, 116, 8.0], [5, 124, 12.5], [45, 116, 15.5], [85, 124, 11.0], [112, 116, 6.0],
+          [136, 110, 3.0], [148, 96, 1.0], [148, 82, 0.5], [138, 68, 0.3],
+          [124, 64, 1.2], [96, 58, 5.5], [52, 64, 2.0], [12, 56, 7.5], [-28, 64, 2.5], [-68, 56, 6.0], [-108, 62, 1.0],
+          [-136, 54, 0.5], [-150, 38, 0.2], [-152, 16, 0.8], [-138, 2, 2.5],
+          [-118, 2, 6.0], [-78, 8, 10.5], [-38, -2, 8.0], [2, 6, 14.0], [42, -2, 17.5], [82, 6, 12.0], [118, 0, 7.0],
+          [142, -6, 3.5], [156, -20, 1.2], [158, -40, 0.5], [146, -58, 0.3],
+          [128, -62, 1.5], [92, -66, 6.0], [52, -56, 2.0], [12, -64, 8.5], [-28, -56, 3.0], [-68, -64, 10.0], [-108, -58, 4.0],
+          [-134, -66, 1.5], [-146, -82, 0.5], [-148, -104, 1.0], [-136, -118, 4.0],
+          [-118, -122, 8.0], [-78, -114, 12.0], [-38, -124, 9.0], [2, -116, 15.0], [42, -124, 19.0], [82, -116, 13.0], [120, -122, 8.0],
+          [148, -114, 4.0], [175, -96, 1.5], [195, -68, 0.5], [206, -30, 1.0], [207, 10, 3.0], [202, 50, 7.0], [194, 88, 11.0],
+          [178, 122, 15.0], [158, 146, 18.0], [130, 168, 20.0], [88, 184, 18.0], [38, 191, 14.0], [-12, 192, 10.0],
+          [-60, 187, 7.0], [-105, 178, 5.0], [-140, 166, 4.0], [-160, 150, 3.2], [-162, 132, 2.4], [-148, 118, 1.7], [-128, 114, 1.3]
+        ]
+      }
     }
   };
 

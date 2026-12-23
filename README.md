@@ -57,6 +57,9 @@ En option, l’**accéléromètre d’une manette DualSense** (ou DualSense Edge
 - Sur les terrains de **circuit** (Circuit, Grand circuit, Anneau géant, Méga karting, Montagnes russes, Montagnes géantes, Montagnes titan), si vous poussez un rival et qu’il percute le bord du circuit juste après, vous marquez des points. Le joueur comme les adversaires peuvent marquer ces points.
 - Sur les terrains de **circuit** (Circuit, Grand circuit, Anneau géant, Méga karting, Montagnes russes, Montagnes géantes, Montagnes titan), les portes franchies dans le bon ordre et les tours terminés rapportent aussi des points.
 - Le classement final départage les six pilotes.
+- Le menu principal propose quatre niveaux de difficulté dans un carrousel, comme le terrain : **Facile**, **Normal**, **Difficile** et **Expert**. Le choix s’applique dès la manche suivante et reste mémorisé dans le navigateur.
+- Dans tous les niveaux, le jeu reste adaptatif : le niveau des adversaires suit en direct l’écart de score avec vous. Chaque niveau règle seulement la vitesse de base des adversaires, l’ampleur de cette adaptation et leur agressivité.
+- En **Facile**, les adversaires pilotent comme le joueur (même vitesse et même comportement de base). Sur un circuit, ils suivent le joueur de près et ne le distancent jamais : ils ne le dépassent pas et ne comptent jamais plus de portes que lui.
 
 ## Terrains
 

@@ -62,6 +62,31 @@
     far: 'Vue éloignée : la caméra recule et monte pour montrer plus de terrain.',
     top: 'Vue plongée : la caméra regarde l’arène presque à la verticale.'
   };
+  // Niveaux de difficulté : l'adaptation au joueur reste active dans chaque niveau.
+  // base = niveau moyen des adversaires, span/min/max = bornes de l'adaptation,
+  // aggro = multiplicateur d'agressivité, neverAhead = ne jamais dépasser le joueur sur un circuit.
+  const DIFFICULTIES = {
+    easy: {
+      label: 'Facile',
+      note: 'Les adversaires pilotent comme vous et ne vous dépassent jamais sur un circuit. Le jeu s’adapte quand même à votre niveau.',
+      base: 0.95, span: 0.1, min: 0.85, max: 1.0, aggro: 0.55, neverAhead: true
+    },
+    normal: {
+      label: 'Normal',
+      note: 'Équilibre de base : les adversaires s’adaptent à votre score, plus rapides si vous dominez, plus lents si vous êtes mené.',
+      base: 1.0, span: 0.22, min: 0.78, max: 1.22, aggro: 1, neverAhead: false
+    },
+    hard: {
+      label: 'Difficile',
+      note: 'Adversaires plus rapides et plus mordants. Le jeu s’adapte quand même à votre niveau.',
+      base: 1.08, span: 0.26, min: 0.9, max: 1.36, aggro: 1.2, neverAhead: false
+    },
+    expert: {
+      label: 'Expert',
+      note: 'Adversaires très rapides et agressifs. Le jeu reste adaptatif pour garder le défi.',
+      base: 1.16, span: 0.3, min: 0.98, max: 1.5, aggro: 1.4, neverAhead: false
+    }
+  };
 
   function ringPosts(radius, count, offset, r, colors) {
     const list = [];
@@ -547,6 +572,12 @@
         arenaTrack: $('arena-track'),
         arenaPrev: $('arena-prev'),
         arenaNext: $('arena-next'),
+        difficultyNote: $('difficulty-note'),
+        difficultyCounter: $('difficulty-counter'),
+        difficultyViewport: $('difficulty-viewport'),
+        difficultyTrack: $('difficulty-track'),
+        difficultyPrev: $('difficulty-prev'),
+        difficultyNext: $('difficulty-next'),
         qualityViewport: $('quality-viewport'),
         qualityTrack: $('quality-track'),
         qualityPrev: $('quality-prev'),
@@ -703,14 +734,17 @@
 
       // Terrain choisi dans le menu (mémorisé avec les réglages graphiques).
       this.arenaRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="arena"]'));
-      this.carouselIndex = { arena: 0, quality: 0, camera: 0 };
+      this.difficultyRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="difficulty"]'));
+      this.carouselIndex = { arena: 0, quality: 0, camera: 0, difficulty: 0 };
       this.carouselPos = {};
       this.carouselWrap = {};
       this.carouselSnapTimer = {};
       this.setupCarouselClones('arena');
       this.setupCarouselClones('quality');
       this.setupCarouselClones('camera');
+      this.setupCarouselClones('difficulty');
       this.arenaId = this.loadArenaId();
+      this.difficulty = this.loadDifficulty();
       this.arena = ARENAS[this.arenaId];
       this.obstacles = this.arena.obstacles;
       this.race = this.arena.race || null;
@@ -731,6 +765,7 @@
       this.initDualsense();
       this.syncCameraUI();
       this.syncArenaUI();
+      this.syncDifficultyUI();
 
       this.resetRound();
       this.state = 'menu';
@@ -934,7 +969,7 @@
 
     saveQualityMode() {
       try {
-        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, horizontalView: this.horizontalView, simulation: this.simulation, dualsenseGyro: this.dualsenseGyro, dualsenseAxis: this.dualsenseGyroAxis, dualsenseBias: this.dualsenseBias, camera: this.cameraMode }));
+        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, difficulty: this.difficulty, horizontalView: this.horizontalView, simulation: this.simulation, dualsenseGyro: this.dualsenseGyro, dualsenseAxis: this.dualsenseGyroAxis, dualsenseBias: this.dualsenseBias, camera: this.cameraMode }));
       } catch (err) { /* stockage indisponible */ }
     }
 
@@ -1353,6 +1388,40 @@
       if (this.dom.arenaNote) this.dom.arenaNote.textContent = this.arena.note;
     }
 
+    loadDifficulty() {
+      try {
+        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          if (data && DIFFICULTIES[data.difficulty]) return data.difficulty;
+        }
+      } catch (err) { /* stockage indisponible */ }
+      return 'normal';
+    }
+
+    syncDifficultyUI() {
+      const radios = this.difficultyRadios || [];
+      let index = 0;
+      for (let i = 0; i < radios.length; i++) {
+        const active = radios[i].value === this.difficulty;
+        radios[i].checked = active;
+        if (active) index = i;
+      }
+      this.updateCarousel('difficulty', index, 0);
+      const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+      if (this.dom.difficultyNote) this.dom.difficultyNote.textContent = diff.note;
+    }
+
+    setDifficulty(mode) {
+      if (!DIFFICULTIES[mode] || mode === this.difficulty) return;
+      this.difficulty = mode;
+      this.saveQualityMode();
+      this.syncDifficultyUI();
+      this.audio.resume();
+      this.audio.click();
+      if (this.state === 'menu') this.resetRound();
+    }
+
     radioLabel(radio) {
       const label = radio && radio.closest ? radio.closest('label') : null;
       const name = label ? label.querySelector('.quality-name, .arena-box') : null;
@@ -1365,6 +1434,9 @@
       }
       if (kind === 'camera') {
         return { radios: this.cameraRadios, track: this.dom.cameraTrack, counter: this.dom.cameraCounter };
+      }
+      if (kind === 'difficulty') {
+        return { radios: this.difficultyRadios || [], track: this.dom.difficultyTrack, counter: this.dom.difficultyCounter };
       }
       return { radios: this.arenaRadios, track: this.dom.arenaTrack, counter: this.dom.arenaCounter };
     }
@@ -1443,6 +1515,7 @@
       radio.checked = true;
       if (kind === 'arena') this.setArenaId(radio.value);
       else if (kind === 'quality') this.setQualityMode(radio.value);
+      else if (kind === 'difficulty') this.setDifficulty(radio.value);
       else this.setCameraMode(radio.value);
       // Après la glissière, recentrer sans animation sur la vraie case.
       const self = this;
@@ -1722,7 +1795,16 @@
         })(this.arenaRadios[i]);
       }
 
+      for (let i = 0; i < this.difficultyRadios.length; i++) {
+        (function (radio) {
+          radio.addEventListener('change', function () {
+            if (radio.checked) self.setDifficulty(radio.value);
+          });
+        })(this.difficultyRadios[i]);
+      }
+
       this.bindCarousel('arena', this.dom.arenaViewport, this.dom.arenaTrack, this.dom.arenaPrev, this.dom.arenaNext);
+      this.bindCarousel('difficulty', this.dom.difficultyViewport, this.dom.difficultyTrack, this.dom.difficultyPrev, this.dom.difficultyNext);
       this.bindCarousel('quality', this.dom.qualityViewport, this.dom.qualityTrack, this.dom.qualityPrev, this.dom.qualityNext);
       this.bindCarousel('camera', this.dom.cameraViewport, this.dom.cameraTrack, this.dom.cameraPrev, this.dom.cameraNext);
 
@@ -2306,7 +2388,7 @@
       }
 
       this.matchTime = MATCH_TIME;
-      this.aiLevel = 1;
+      this.aiLevel = (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).base;
       // Recentrage du gyroscope DualSense : la position actuelle devient le point neutre.
       // Un calibrage utilisateur enregistré est conservé.
       if (this.dualsense && this.dualsense.api && this.dualsense.connected) {
@@ -2670,7 +2752,8 @@
       const player = this.player;
       const gap = player.score - avg;
       const scale = Math.max(avg, player.score, 60);
-      const target = M.clamp(1 + (gap / scale) * 0.22, 0.78, 1.22);
+      const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+      const target = M.clamp(diff.base + (gap / scale) * diff.span, diff.min, diff.max);
       this.aiLevel += (target - this.aiLevel) * (1 - Math.exp(-0.35 * dt));
     }
 
@@ -2916,7 +2999,7 @@
       if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
       if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
 
-      const aggro = car.aggression * (0.85 + 0.15 * this.aiLevel);
+      const aggro = car.aggression * (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).aggro * (0.85 + 0.15 * this.aiLevel);
       let boost = !resting && car.aiBoostTimer > 0 && car.boost > 0.015;
       if (!boost && !resting && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 &&
           absDiff < 0.3 && dist > 4.5 && dist < 17 && car.boost > 0.6 && r < this.bound - 1.5) {
@@ -2925,6 +3008,15 @@
         boost = true;
       }
 
+      // Niveau facile : sur un circuit, lever le pied dès qu'un adversaire revient à hauteur du joueur.
+      const diffCtl = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+      if (diffCtl.neverAhead && this.race) {
+        const ahead = this.raceProgress(car) - this.raceProgress(this.player);
+        if (ahead > -0.06) {
+          throttle = Math.min(throttle, M.clamp(0.6 - ahead * 0.5, 0.18, 0.6));
+          boost = false;
+        }
+      }
       car.input.throttle = throttle;
       car.input.steer = steer;
       car.input.boost = boost;
@@ -2946,15 +3038,26 @@
       const race = this.race;
       const rx = race.rx || race.radius;
       const rz = race.rz || race.radius;
-      const gate = this.gates[car.gateNext];
-      const ang = Math.atan2(car.x / rx, car.z / rz);
-      let delta = gate.angle - ang;
-      delta = ((delta % TAU) + TAU) % TAU;
-      const ahead = M.clamp(delta + 0.12, 0.34, 0.66);
-      const ta = ang + ahead;
+      const diffCfg = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
       const laneMax = Math.max(2.4, race.halfSpan - 3.6);
       const lane = M.clamp(car.laneOffset, -laneMax, laneMax);
-      let tx = (rx + lane) * Math.sin(ta), tz = (rz + lane) * Math.cos(ta);
+      let tx, tz;
+      if (diffCfg.neverAhead) {
+        // Niveau facile : suivre le joueur de près, juste derrière lui.
+        const pAng = Math.atan2(this.player.x / rx, this.player.z / rz);
+        const ta = pAng - 0.07 - (car.id % 3) * 0.025;
+        tx = (rx + lane) * Math.sin(ta);
+        tz = (rz + lane) * Math.cos(ta);
+      } else {
+        const gate = this.gates[car.gateNext];
+        const ang = Math.atan2(car.x / rx, car.z / rz);
+        let delta = gate.angle - ang;
+        delta = ((delta % TAU) + TAU) % TAU;
+        const ahead = M.clamp(delta + 0.12, 0.34, 0.66);
+        const ta = ang + ahead;
+        tx = (rx + lane) * Math.sin(ta);
+        tz = (rz + lane) * Math.cos(ta);
+      }
 
       // Petit bonus d'agressivité : viser un rival juste devant, sans quitter la piste.
       const rival = this.cars[car.target];
@@ -2965,7 +3068,7 @@
         const gd = Math.hypot(gx, gz) || 1;
         const align = rd > 0.01 ? (rdx * gx + rdz * gz) / (rd * gd) : 0;
         if (rd < 6.5 && align > 0.55) {
-          const w = 0.42 * (1 - rd / 6.5);
+          const w = 0.42 * (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).aggro * (1 - rd / 6.5);
           tx += rdx * w;
           tz += rdz * w;
         }
@@ -2997,13 +3100,22 @@
       if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
       if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
       let boost = car.aiBoostTimer > 0 && car.boost > 0.015;
-      const aggro = car.aggression * (0.85 + 0.15 * this.aiLevel);
+      const aggro = car.aggression * (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).aggro * (0.85 + 0.15 * this.aiLevel);
       if (!boost && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 && absDiff < 0.22 && car.boost > 0.55) {
         car.aiBoostTimer = 0.4 + Math.random() * 0.3;
         car.aiBoostCooldown = Math.max(1.6, 2.4 + Math.random() * 1.8 - (aggro - 1) * 1.4);
         boost = true;
       }
 
+      // Niveau facile : sur un circuit, lever le pied dès qu'un adversaire revient à hauteur du joueur.
+      const diffCtl = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+      if (diffCtl.neverAhead && this.race) {
+        const ahead = this.raceProgress(car) - this.raceProgress(this.player);
+        if (ahead > -0.06) {
+          throttle = Math.min(throttle, M.clamp(0.6 - ahead * 0.5, 0.18, 0.6));
+          boost = false;
+        }
+      }
       car.input.throttle = throttle;
       car.input.steer = steer;
       car.input.boost = boost;
@@ -3026,8 +3138,19 @@
       const look = M.clamp(5.4 + speed * 0.34 - bend * 3.4, 4.0, 11.0);
       const laneMax = Math.max(1.4, track.halfSpan - 3.4);
       const lane = M.clamp(car.laneOffset, -laneMax, laneMax);
-      const q = trackPointAt(track, near.s + look);
-      let tx = q.x + q.nx * lane, tz = q.z + q.nz * lane;
+      const diffCfg = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+      let tx, tz;
+      if (diffCfg.neverAhead) {
+        // Niveau facile : suivre le joueur de près, juste derrière lui.
+        const pNear = nearestOnTrack(track, this.player.x, this.player.z, this.player.y);
+        const q = trackPointAt(track, pNear.s - 2.6 - (car.id % 3) * 1.2);
+        tx = q.x + q.nx * lane;
+        tz = q.z + q.nz * lane;
+      } else {
+        const q = trackPointAt(track, near.s + look);
+        tx = q.x + q.nx * lane;
+        tz = q.z + q.nz * lane;
+      }
 
       // Petit bonus d'agressivité : viser un rival juste devant, sans quitter la piste.
       const rival = this.cars[car.target];
@@ -3038,7 +3161,7 @@
         const gd = Math.hypot(gx, gz) || 1;
         const align = rd > 0.01 ? (rdx * gx + rdz * gz) / (rd * gd) : 0;
         if (rd < 6.5 && align > 0.55) {
-          const w = 0.42 * (1 - rd / 6.5);
+          const w = 0.42 * (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).aggro * (1 - rd / 6.5);
           tx += rdx * w;
           tz += rdz * w;
         }
@@ -3071,16 +3194,49 @@
       if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
       if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
       let boost = car.aiBoostTimer > 0 && car.boost > 0.015;
-      const aggro = car.aggression * (0.85 + 0.15 * this.aiLevel);
+      const aggro = car.aggression * (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).aggro * (0.85 + 0.15 * this.aiLevel);
       if (!boost && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 && absDiff < 0.2 && bend < 0.25 && car.boost > 0.55) {
         car.aiBoostTimer = 0.4 + Math.random() * 0.3;
         car.aiBoostCooldown = Math.max(1.6, 2.4 + Math.random() * 1.8 - (aggro - 1) * 1.4);
         boost = true;
       }
 
+      // Niveau facile : sur un circuit, lever le pied dès qu'un adversaire revient à hauteur du joueur.
+      const diffCtl = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+      if (diffCtl.neverAhead && this.race) {
+        const ahead = this.raceProgress(car) - this.raceProgress(this.player);
+        if (ahead > -0.06) {
+          throttle = Math.min(throttle, M.clamp(0.6 - ahead * 0.5, 0.18, 0.6));
+          boost = false;
+        }
+      }
       car.input.throttle = throttle;
       car.input.steer = steer;
       car.input.boost = boost;
+    }
+
+    // Progression sur le circuit, en portes franchies (avec la fraction vers la porte suivante).
+    raceProgress(car) {
+      const gates = this.gates;
+      const count = gates.length;
+      if (!count) return car.gatesPassed;
+      const next = gates[car.gateNext % count];
+      if (!next) return car.gatesPassed;
+      let frac;
+      if (this.track) {
+        const spacing = this.track.length / count;
+        const dist = Math.hypot(next.x - car.x, next.z - car.z);
+        frac = M.clamp(1 - dist / spacing, 0, 1);
+      } else {
+        const race = this.race;
+        const rx = race.rx || race.radius;
+        const rz = race.rz || race.radius;
+        const ang = Math.atan2(car.x / rx, car.z / rz);
+        const delta = (((next.angle - ang) % TAU) + TAU) % TAU;
+        const gap = TAU / count;
+        frac = M.clamp(1 - delta / gap, 0, 1);
+      }
+      return car.gatesPassed + frac;
     }
 
     checkGates(car) {
@@ -3103,6 +3259,12 @@
       if (gate.index !== car.gateNext) return;
       const race = this.race;
       const count = this.gates.length;
+      // Niveau facile : sur un circuit, un adversaire ne compte jamais plus de portes que le joueur.
+      const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+      if (diff.neverAhead && race && !car.isPlayer && car.gatesPassed >= this.player.gatesPassed) {
+        car.gateNext = (gate.index + 1) % count;
+        return;
+      }
       car.gateNext = (gate.index + 1) % count;
       car.gatesPassed += 1;
       let pts = race.points;

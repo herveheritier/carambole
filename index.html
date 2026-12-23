@@ -145,6 +145,36 @@
         </fieldset>
         <p id="arena-note" class="arena-note" aria-live="polite"></p>
 
+        <fieldset class="arena-group">
+          <legend>Difficulté</legend>
+          <div class="arena-carousel">
+            <button id="difficulty-prev" class="arena-nav" type="button" aria-label="Difficulté précédente">‹</button>
+            <div id="difficulty-viewport" class="arena-viewport">
+              <div id="difficulty-track" class="arena-options">
+                <label class="arena-option">
+                  <input type="radio" name="difficulty" value="easy">
+                  <span class="arena-box">Facile</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="difficulty" value="normal" checked>
+                  <span class="arena-box">Normal</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="difficulty" value="hard">
+                  <span class="arena-box">Difficile</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="difficulty" value="expert">
+                  <span class="arena-box">Expert</span>
+                </label>
+              </div>
+            </div>
+            <button id="difficulty-next" class="arena-nav" type="button" aria-label="Difficulté suivante">›</button>
+          </div>
+          <p id="difficulty-counter" class="arena-counter" aria-hidden="true"></p>
+        </fieldset>
+        <p id="difficulty-note" class="arena-note" aria-live="polite"></p>
+
         <div class="menu-actions">
           <button id="play-btn" class="btn btn-primary" type="button">Entrer dans l’arène <span aria-hidden="true">▶</span></button>
           <button id="settings-btn" class="btn btn-ghost" type="button">Paramètres <span aria-hidden="true">⚙</span></button>

@@ -64,27 +64,28 @@
   };
   // Niveaux de difficulté : l'adaptation au joueur reste active dans chaque niveau.
   // base = niveau moyen des adversaires, span/min/max = bornes de l'adaptation,
-  // aggro = multiplicateur d'agressivité, neverAhead = ne jamais dépasser le joueur sur un circuit.
+  // aggro = multiplicateur d'agressivité, stalk = ralentir quand un adversaire prend trop d'avance
+  // sur le joueur sur un circuit, maxLead = cette avance maximale, en portes de circuit.
   const DIFFICULTIES = {
     easy: {
       label: 'Facile',
-      note: 'Les adversaires pilotent comme vous et ne vous dépassent jamais sur un circuit. Le jeu s’adapte quand même à votre niveau.',
-      base: 0.95, span: 0.1, min: 0.85, max: 1.0, aggro: 0.55, neverAhead: true
+      note: 'Les adversaires pilotent comme vous. Sur un circuit, ils peuvent passer devant vous mais restent à portée : vous pouvez les rattraper. Le jeu s’adapte quand même à votre niveau.',
+      base: 0.95, span: 0.1, min: 0.85, max: 1.0, aggro: 0.55, stalk: true, maxLead: 0.4
     },
     normal: {
       label: 'Normal',
       note: 'Équilibre de base : les adversaires s’adaptent à votre score, plus rapides si vous dominez, plus lents si vous êtes mené.',
-      base: 1.0, span: 0.22, min: 0.78, max: 1.22, aggro: 1, neverAhead: false
+      base: 1.0, span: 0.22, min: 0.78, max: 1.22, aggro: 1, stalk: false, maxLead: 0
     },
     hard: {
       label: 'Difficile',
       note: 'Adversaires plus rapides et plus mordants. Le jeu s’adapte quand même à votre niveau.',
-      base: 1.08, span: 0.26, min: 0.9, max: 1.36, aggro: 1.2, neverAhead: false
+      base: 1.08, span: 0.26, min: 0.9, max: 1.36, aggro: 1.2, stalk: false, maxLead: 0
     },
     expert: {
       label: 'Expert',
       note: 'Adversaires très rapides et agressifs. Le jeu reste adaptatif pour garder le défi.',
-      base: 1.16, span: 0.3, min: 0.98, max: 1.5, aggro: 1.4, neverAhead: false
+      base: 1.16, span: 0.3, min: 0.98, max: 1.5, aggro: 1.4, stalk: false, maxLead: 0
     }
   };
 
@@ -3008,12 +3009,13 @@
         boost = true;
       }
 
-      // Niveau facile : sur un circuit, lever le pied dès qu'un adversaire revient à hauteur du joueur.
+      // Niveau facile : sur un circuit, lever le pied dès qu'un adversaire prend trop d'avance,
+      // pour que le joueur puisse toujours le rattraper.
       const diffCtl = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
-      if (diffCtl.neverAhead && this.race) {
-        const ahead = this.raceProgress(car) - this.raceProgress(this.player);
-        if (ahead > -0.06) {
-          throttle = Math.min(throttle, M.clamp(0.6 - ahead * 0.5, 0.18, 0.6));
+      if (diffCtl.stalk && this.race) {
+        const lead = this.raceProgress(car) - this.raceProgress(this.player);
+        if (lead > diffCtl.maxLead - 0.2) {
+          throttle = Math.min(throttle, M.clamp(1 - (lead - diffCtl.maxLead + 0.2) * 2.2, 0.22, 1));
           boost = false;
         }
       }
@@ -3034,30 +3036,20 @@
         this.chooseTarget(car);
       }
 
-      // Point visé un peu devant sur le tracé, toujours dans le sens imposé.
       const race = this.race;
       const rx = race.rx || race.radius;
       const rz = race.rz || race.radius;
-      const diffCfg = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
       const laneMax = Math.max(2.4, race.halfSpan - 3.6);
       const lane = M.clamp(car.laneOffset, -laneMax, laneMax);
-      let tx, tz;
-      if (diffCfg.neverAhead) {
-        // Niveau facile : suivre le joueur de près, juste derrière lui.
-        const pAng = Math.atan2(this.player.x / rx, this.player.z / rz);
-        const ta = pAng - 0.07 - (car.id % 3) * 0.025;
-        tx = (rx + lane) * Math.sin(ta);
-        tz = (rz + lane) * Math.cos(ta);
-      } else {
-        const gate = this.gates[car.gateNext];
-        const ang = Math.atan2(car.x / rx, car.z / rz);
-        let delta = gate.angle - ang;
-        delta = ((delta % TAU) + TAU) % TAU;
-        const ahead = M.clamp(delta + 0.12, 0.34, 0.66);
-        const ta = ang + ahead;
-        tx = (rx + lane) * Math.sin(ta);
-        tz = (rz + lane) * Math.cos(ta);
-      }
+      // Point visé devant la voiture, toujours dans le sens du circuit : jamais de demi-tour.
+      const gate = this.gates[car.gateNext];
+      const ang = Math.atan2(car.x / rx, car.z / rz);
+      let delta = gate.angle - ang;
+      delta = ((delta % TAU) + TAU) % TAU;
+      const ahead = M.clamp(delta + 0.12, 0.34, 0.66);
+      const ta = ang + ahead;
+      let tx = (rx + lane) * Math.sin(ta);
+      let tz = (rz + lane) * Math.cos(ta);
 
       // Petit bonus d'agressivité : viser un rival juste devant, sans quitter la piste.
       const rival = this.cars[car.target];
@@ -3107,12 +3099,13 @@
         boost = true;
       }
 
-      // Niveau facile : sur un circuit, lever le pied dès qu'un adversaire revient à hauteur du joueur.
+      // Niveau facile : sur un circuit, lever le pied dès qu'un adversaire prend trop d'avance,
+      // pour que le joueur puisse toujours le rattraper.
       const diffCtl = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
-      if (diffCtl.neverAhead && this.race) {
-        const ahead = this.raceProgress(car) - this.raceProgress(this.player);
-        if (ahead > -0.06) {
-          throttle = Math.min(throttle, M.clamp(0.6 - ahead * 0.5, 0.18, 0.6));
+      if (diffCtl.stalk && this.race) {
+        const lead = this.raceProgress(car) - this.raceProgress(this.player);
+        if (lead > diffCtl.maxLead - 0.2) {
+          throttle = Math.min(throttle, M.clamp(1 - (lead - diffCtl.maxLead + 0.2) * 2.2, 0.22, 1));
           boost = false;
         }
       }
@@ -3138,19 +3131,10 @@
       const look = M.clamp(5.4 + speed * 0.34 - bend * 3.4, 4.0, 11.0);
       const laneMax = Math.max(1.4, track.halfSpan - 3.4);
       const lane = M.clamp(car.laneOffset, -laneMax, laneMax);
-      const diffCfg = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
-      let tx, tz;
-      if (diffCfg.neverAhead) {
-        // Niveau facile : suivre le joueur de près, juste derrière lui.
-        const pNear = nearestOnTrack(track, this.player.x, this.player.z, this.player.y);
-        const q = trackPointAt(track, pNear.s - 2.6 - (car.id % 3) * 1.2);
-        tx = q.x + q.nx * lane;
-        tz = q.z + q.nz * lane;
-      } else {
-        const q = trackPointAt(track, near.s + look);
-        tx = q.x + q.nx * lane;
-        tz = q.z + q.nz * lane;
-      }
+      // Point visé devant la voiture, toujours dans le sens du tracé : jamais de demi-tour.
+      const q = trackPointAt(track, near.s + look);
+      let tx = q.x + q.nx * lane;
+      let tz = q.z + q.nz * lane;
 
       // Petit bonus d'agressivité : viser un rival juste devant, sans quitter la piste.
       const rival = this.cars[car.target];
@@ -3201,12 +3185,13 @@
         boost = true;
       }
 
-      // Niveau facile : sur un circuit, lever le pied dès qu'un adversaire revient à hauteur du joueur.
+      // Niveau facile : sur un circuit, lever le pied dès qu'un adversaire prend trop d'avance,
+      // pour que le joueur puisse toujours le rattraper.
       const diffCtl = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
-      if (diffCtl.neverAhead && this.race) {
-        const ahead = this.raceProgress(car) - this.raceProgress(this.player);
-        if (ahead > -0.06) {
-          throttle = Math.min(throttle, M.clamp(0.6 - ahead * 0.5, 0.18, 0.6));
+      if (diffCtl.stalk && this.race) {
+        const lead = this.raceProgress(car) - this.raceProgress(this.player);
+        if (lead > diffCtl.maxLead - 0.2) {
+          throttle = Math.min(throttle, M.clamp(1 - (lead - diffCtl.maxLead + 0.2) * 2.2, 0.22, 1));
           boost = false;
         }
       }
@@ -3259,9 +3244,9 @@
       if (gate.index !== car.gateNext) return;
       const race = this.race;
       const count = this.gates.length;
-      // Niveau facile : sur un circuit, un adversaire ne compte jamais plus de portes que le joueur.
+      // Niveau facile : sur un circuit, un adversaire peut être devant mais garde au plus une porte d'avance.
       const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
-      if (diff.neverAhead && race && !car.isPlayer && car.gatesPassed >= this.player.gatesPassed) {
+      if (diff.stalk && race && !car.isPlayer && car.gatesPassed - this.player.gatesPassed >= Math.ceil(diff.maxLead)) {
         car.gateNext = (gate.index + 1) % count;
         return;
       }

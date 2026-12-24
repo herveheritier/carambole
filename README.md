@@ -59,7 +59,7 @@ En option, l’**accéléromètre d’une manette DualSense** (ou DualSense Edge
 - Le classement final départage les six pilotes.
 - Le menu principal propose quatre niveaux de difficulté dans un carrousel, comme le terrain : **Facile**, **Normal**, **Difficile** et **Expert**. Le choix s’applique dès la manche suivante et reste mémorisé dans le navigateur.
 - Dans tous les niveaux, le jeu reste adaptatif : le niveau des adversaires suit en direct l’écart de score avec vous. Chaque niveau règle seulement la vitesse de base des adversaires, l’ampleur de cette adaptation et leur agressivité.
-- En **Facile**, les adversaires pilotent comme le joueur (même vitesse et même comportement de base). Sur un circuit, ils suivent le joueur de près et ne le distancent jamais : ils ne le dépassent pas et ne comptent jamais plus de portes que lui.
+- En **Facile**, les adversaires pilotent comme le joueur (même vitesse et même comportement de base). Sur un circuit, ils roulent toujours dans le bon sens et ne font jamais demi-tour. Ils peuvent passer devant le joueur, mais ils lèvent le pied dès qu’ils prennent trop d’avance (moins d’une demi-porte) et ne comptent jamais plus d’une porte d’avance. Le joueur peut ainsi toujours les rattraper.
 
 ## Terrains
 

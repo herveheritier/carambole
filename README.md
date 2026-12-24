@@ -107,11 +107,13 @@ Le son du moteur du joueur est synthétisé par l’API Web Audio et suit la vit
 - `thermal` : moteur thermique adouci, plus grave et plus rauque, avec un filtre qui s’ouvre à l’effort.
 - `classic` : l’ancien son d’origine (dent de scie + carré), gardé pour comparaison.
 
-Chaque réglage se change par l’URL, sans recharger les fichiers. Les valeurs hors bornes sont ramenées dans la plage autorisée ; une valeur absente ou invalide garde la valeur par défaut.
+Le véhicule du joueur utilise toujours le son `electric`. Les cinq véhicules adverses tirent chacun au hasard une des trois variantes au début de chaque manche. Leur son est spatialisé par rapport au joueur : le volume baisse avec la distance (silence au-delà d’une centaine de mètres), le son se place à gauche ou à droite selon leur direction vue par le joueur, et leur hauteur monte quand ils approchent et descend quand ils s’éloignent (effet Doppler lié à la vitesse relative).
+
+Chaque réglage se change par l’URL, sans recharger les fichiers. Les réglages de hauteur, volume et filtre s’appliquent au joueur et aux adversaires. Le paramètre `engine` change la variante du joueur (pour essayer) ; sans lui, le joueur garde `electric`. Les valeurs hors bornes sont ramenées dans la plage autorisée ; une valeur absente ou invalide garde la valeur par défaut.
 
 | Paramètre | Effet | Défaut |
 | --- | --- | --- |
-| `engine` | variante : `electric`, `thermal` ou `classic` | `electric` |
+| `engine` | variante du joueur : `electric`, `thermal` ou `classic` | `electric` |
 | `enginePitch` | hauteur globale (multiplicateur, 0,2 à 4) | 1 |
 | `engineIdle` | hauteur au ralenti (multiplicateur, 0,2 à 4) | 1 |
 | `engineRange` | écart de hauteur entre ralenti et vitesse max (multiplicateur, 0 à 4) | 1 |
@@ -123,8 +125,11 @@ Chaque réglage se change par l’URL, sans recharger les fichiers. Les valeurs 
 | `engineDetune` | écart entre les deux oscillateurs (multiplicateur, 0 à 5) | 1 |
 | `engineBoost` | effet du turbo : hauteur, flamme et volume (multiplicateur, 0 à 3) | 1 |
 | `engineAccel` | réaction aux accélérations (multiplicateur, 0 à 3) | 1 |
+| `engineOpponentVolume` | volume des moteurs adverses (multiplicateur, 0 à 4) | 1 |
+| `engineDistance` | portée des moteurs adverses (multiplicateur, 0,2 à 5) | 1 |
+| `engineDoppler` | force de l’effet Doppler (multiplicateur, 0 à 3) | 1 |
 
-Exemple : `index.html?engine=thermal&enginePitch=0.9&engineBreath=1.4&engineBoost=1.3`.
+Exemple : `index.html?enginePitch=0.9&engineBreath=1.4&engineBoost=1.3&engineDoppler=1.5`.
 
 ## Technique
 
@@ -133,7 +138,7 @@ Exemple : `index.html?engine=thermal&enginePitch=0.9&engineBreath=1.4&engineBoos
 - `js/math.js` : vecteurs, matrices 4×4, caméra et matrice des normales.
 - `js/arenas.js` : données des terrains et des tracés (obstacles, points de contrôle, portes).
 - `js/renderer.js` : contexte WebGL, shaders GLSL, génération des maillages, arène, obstacles, voitures et particules.
-- `js/audio.js` : sons (chocs, turbo, compte à rebours) et son du moteur (trois variantes réglables par l’URL) synthétisés avec l’API Web Audio.
+- `js/audio.js` : sons (chocs, turbo, compte à rebours) et moteurs (trois variantes réglables par l’URL, un moteur par voiture avec distance, panoramique et Doppler) synthétisés avec l’API Web Audio.
 - `js/game.js` : boucle de jeu, physique arcade, collisions, IA, score, caméra et interface.
 - `OPTIMISATIONS.md` : objectif et avancement des optimisations de performance et de qualité du code.
 - `js/dualsense/` : modules ES de [herveheritier/dualSenseGyro](https://github.com/herveheritier/dualSenseGyro) (lecture WebHID de la DualSense, calibration, gyroscope et orientation), copiés dans le projet ; `platform.js` détecte le système d’exploitation et choisit la méthode de connexion, et `processor.js` expose en plus le vecteur accéléromètre moyen mesuré au calibrage.

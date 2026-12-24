@@ -60,22 +60,24 @@
     }
     let name = text('engine', DEFAULT_ENGINE);
     if (!ENGINE_VARIANTS[name]) name = DEFAULT_ENGINE;
-    const variant = ENGINE_VARIANTS[name];
     return {
       name: name,
-      variant: variant,
-      mult: {
+      opts: {
         pitch: num('enginePitch', 1, 0.2, 4),
         idle: num('engineIdle', 1, 0.2, 4),
         range: num('engineRange', 1, 0, 4),
-        curve: num('engineCurve', variant.curve, 0.2, 3),
+        curve: num('engineCurve', null, 0.2, 3),
         volume: num('engineVolume', 1, 0, 3),
         filter: num('engineFilter', 1, 0.2, 5),
-        q: num('engineQ', variant.q, 0.2, 6),
+        q: num('engineQ', null, 0.2, 6),
         breath: num('engineBreath', 1, 0, 3),
         detune: num('engineDetune', 1, 0, 5),
         boost: num('engineBoost', 1, 0, 3),
-        accel: num('engineAccel', 1, 0, 3)
+        accel: num('engineAccel', 1, 0, 3),
+        // Rivales : volume, portée et force de l'effet Doppler.
+        oppVolume: num('engineOpponentVolume', 1, 0, 4),
+        distance: num('engineDistance', 1, 0.2, 5),
+        doppler: num('engineDoppler', 1, 0, 3)
       }
     };
   }
@@ -88,7 +90,33 @@
       this.engine = null;
       this.noiseBuffer = null;
       this.lastCrash = 0;
-      this.engineCfg = readEngineConfig(global.location && global.location.search);
+      const parsed = readEngineConfig(global.location && global.location.search);
+      this.engineOpts = parsed.opts;
+      // Variante du joueur : electric par défaut, modifiable par ?engine=...
+      this.engineCfg = this._makeVoiceConfig(parsed.name);
+      // Position et orientation du joueur, pour placer et décaler les sons des rivales.
+      this.listener = { x: 0, z: 0, vx: 0, vz: 0, fx: 0, fz: 1 };
+    }
+
+    _makeVoiceConfig(name) {
+      const variant = ENGINE_VARIANTS[name] || ENGINE_VARIANTS[DEFAULT_ENGINE];
+      const o = this.engineOpts;
+      return {
+        name: name,
+        variant: variant,
+        mult: {
+          pitch: o.pitch, idle: o.idle, range: o.range,
+          curve: o.curve === null ? variant.curve : o.curve,
+          volume: o.volume, filter: o.filter,
+          q: o.q === null ? variant.q : o.q,
+          breath: o.breath, detune: o.detune, boost: o.boost, accel: o.accel
+        }
+      };
+    }
+
+    randomEngineVariant() {
+      const names = Object.keys(ENGINE_VARIANTS);
+      return names[Math.floor(Math.random() * names.length) % names.length];
     }
 
     init() {
@@ -139,11 +167,12 @@
       }
     }
 
-    startEngine() {
-      this.init();
-      if (!this.ctx || this.engine) return;
+    // Crée un moteur complet pour une variante donnée.
+    _buildVoice(variantName) {
       const ctx = this.ctx;
-      const v = this.engineCfg.variant;
+      const cfg = this._makeVoiceConfig(variantName);
+      const v = cfg.variant;
+      const P = cfg.mult;
 
       const oscA = ctx.createOscillator();
       oscA.type = v.typeA;
@@ -161,7 +190,7 @@
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.value = v.filterBase;
-      filter.Q.value = this.engineCfg.mult.q;
+      filter.Q.value = P.q;
 
       // Souffle d'air : le même bruit blanc que les chocs, en boucle.
       const noise = ctx.createBufferSource();
@@ -197,31 +226,132 @@
       noise.connect(boostFilter);
       boostFilter.connect(boostGain);
       boostGain.connect(gain);
-      gain.connect(this.master);
+
+      // Panoramique stéréo : gauche/droite selon la direction de la voiture.
+      let pan = null;
+      if (ctx.createStereoPanner) {
+        pan = ctx.createStereoPanner();
+        pan.pan.value = 0;
+        gain.connect(pan);
+        pan.connect(this.master);
+      } else {
+        gain.connect(this.master);
+      }
 
       oscA.start();
       oscB.start();
       noise.start();
-      this.engine = {
-        oscA: oscA, oscB: oscB, filter: filter, gain: gain,
+      const voice = {
+        cfg: cfg,
+        oscA: oscA, oscB: oscB, noise: noise, filter: filter, gain: gain, pan: pan,
         breathFilter: breathFilter, breathGain: breathGain,
         boostFilter: boostFilter, boostGain: boostGain
       };
+      noise.onended = function () {
+        try {
+          gain.disconnect();
+          if (pan) pan.disconnect();
+        } catch (err) { /* déjà libéré */ }
+      };
+      return voice;
+    }
+
+    _releaseVoice(voice) {
+      if (!voice || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      try {
+        voice.gain.gain.cancelScheduledValues(now);
+        voice.gain.gain.setTargetAtTime(0, now, 0.03);
+      } catch (err) { /* ignore */ }
+      try {
+        voice.oscA.stop(now + 0.25);
+        voice.oscB.stop(now + 0.25);
+        voice.noise.stop(now + 0.25);
+      } catch (err) { /* déjà arrêté */ }
+    }
+
+    startEngine() {
+      this.init();
+      if (!this.ctx || this.engine) return;
+      this.engine = this._buildVoice(this.engineCfg.name);
+    }
+
+    // Moteur d'une voiture rivale : un moteur par voiture, choisi au hasard par le jeu.
+    ensureCarEngine(car) {
+      if (!this.ctx) return null;
+      const name = car.engineVariant || DEFAULT_ENGINE;
+      if (!car._audio || car._audioVariant !== name) {
+        if (car._audio) this._releaseVoice(car._audio);
+        car._audio = this._buildVoice(name);
+        car._audioVariant = name;
+      }
+      return car._audio;
+    }
+
+    // Place le moteur d'une rivale : volume selon la distance, panoramique selon la
+    // direction vue par le joueur, hauteur selon la vitesse relative (effet Doppler).
+    updateCarEngine(car, active) {
+      if (!this.ctx) return;
+      const voice = this.ensureCarEngine(car);
+      if (!voice) return;
+      if (!active) {
+        this._applyEngine(voice, 0, 0, false, false, 0, 0, 0, 1);
+        return;
+      }
+      const L = this.listener;
+      const o = this.engineOpts;
+      const dx = car.x - L.x, dz = car.z - L.z;
+      const d = Math.sqrt(dx * dx + dz * dz) || 0.001;
+      const ref = 16 * o.distance;
+      const maxD = 110 * o.distance;
+      const fade = maxD * 0.72;
+      let spatial = 1 / (1 + (d / ref) * (d / ref));
+      if (d > fade) spatial *= Math.max(0, (maxD - d) / (maxD - fade));
+      spatial *= o.oppVolume;
+
+      // Droite locale du joueur : rx, rz.
+      const rx = -L.fz, rz = L.fx;
+      let pan = (dx * rx + dz * rz) / d;
+      pan = Math.max(-1, Math.min(1, pan)) * 0.85;
+
+      // Vitesse relative le long de la ligne de vue : positive = elle s'éloigne.
+      let dop = 1;
+      if (o.doppler > 0) {
+        const vr = ((car.vx - L.vx) * dx + (car.vz - L.vz) * dz) / d;
+        const shift = Math.max(-50, Math.min(60, vr * o.doppler));
+        dop = 70 / (70 + shift);
+        dop = Math.max(0.55, Math.min(1.8, dop));
+      }
+      const speed = Math.sqrt(car.vx * car.vx + car.vz * car.vz);
+      const throttle = car.input ? car.input.throttle : 0;
+      this._applyEngine(voice, speed, throttle, !!car.boosting, true, 0, spatial, pan, dop);
+    }
+
+    stopCarEngine(car) {
+      if (car && car._audio) this._applyEngine(car._audio, 0, 0, false, false, 0, 0, 0, 1);
     }
 
     // speed en unités de jeu, throttle de -1 à 1, boosting booléen, active booléen,
     // accel = variation de vitesse lissée en unités/s² (positive en accélération).
     setEngine(speed, throttle, boosting, active, accel) {
       if (!this.engine || !this.ctx) return;
+      this._applyEngine(this.engine, speed, throttle, boosting, active, accel, 1, 0, 1);
+    }
+
+    // Applique vitesse, effort, boost, spatialisation et Doppler à un moteur.
+    _applyEngine(voice, speed, throttle, boosting, active, accel, spatial, pan, doppler) {
+      if (!voice || !this.ctx) return;
       const now = this.ctx.currentTime;
-      const e = this.engine;
-      const v = this.engineCfg.variant;
-      const P = this.engineCfg.mult;
+      const e = voice;
+      const v = voice.cfg.variant;
+      const P = voice.cfg.mult;
       const sp = Math.max(0, Math.min(Math.abs(speed), 48));
       const sn = sp / 48;
       const thr = Math.max(-1, Math.min(1, throttle || 0));
       const thrPos = Math.max(0, thr);
       const an = Math.max(-1, Math.min(1, (accel || 0) / 30));
+      const spGain = Math.max(0, spatial === undefined ? 1 : spatial);
+      const dop = doppler === undefined ? 1 : doppler;
 
       if (!active) {
         e.gain.gain.setTargetAtTime(0, now, 0.04);
@@ -233,14 +363,14 @@
       // Hauteur : courbe non linéaire, puis légère hausse en accélération et en boost.
       let freq = v.idle * P.idle + v.range * P.range * Math.pow(sn, P.curve);
       freq *= 1 + an * v.accelPitch * P.accel + (boosting ? v.boostPitch * P.boost : 0);
-      freq *= P.pitch;
+      freq *= P.pitch * dop;
       freq = Math.max(20, Math.min(500, freq));
       e.oscA.frequency.setTargetAtTime(freq, now, 0.06);
       e.oscB.frequency.setTargetAtTime(Math.max(10, freq * v.ratioB + v.detuneB * P.detune), now, 0.06);
 
       // Filtre : s'ouvre avec la vitesse, l'accélérateur et le boost ; se ferme au frein moteur.
       let cut = v.filterBase + v.filterSpeed * sn + v.filterThrottle * thrPos + (boosting ? v.filterBoost * P.boost : 0);
-      cut *= P.filter * (1 + an * 0.12);
+      cut *= P.filter * (1 + an * 0.12) * (0.75 + 0.25 * dop);
       cut = Math.max(80, Math.min(cut, 6000));
       e.filter.frequency.setTargetAtTime(cut, now, 0.08);
 
@@ -248,17 +378,19 @@
       const breath = v.breathLevel * P.breath *
         (0.35 + sn * 0.9 + thrPos * 0.35 + Math.abs(an) * 0.3 + (boosting ? 0.4 : 0));
       e.breathGain.gain.setTargetAtTime(breath, now, 0.09);
-      let bf = (v.breathBase + v.breathSpeed * sn - (an < 0 ? -an * 120 : 0) + thrPos * 80) * P.filter;
+      let bf = (v.breathBase + v.breathSpeed * sn - (an < 0 ? -an * 120 : 0) + thrPos * 80) * P.filter * dop;
       bf = Math.max(80, Math.min(bf, 5000));
       e.breathFilter.frequency.setTargetAtTime(bf, now, 0.09);
 
       // Flamme du boost : monte avec la vitesse tant que le boost est actif.
-      const flame = boosting ? v.boostFlame * P.boost * (0.7 + sn * 0.6) : 0;
+      const flame = boosting ? v.boostFlame * P.boost * (0.7 + sn * 0.6) * spGain : 0;
       e.boostGain.gain.setTargetAtTime(flame, now, boosting ? 0.05 : 0.14);
-      e.boostFilter.frequency.setTargetAtTime(v.boostFlameFreq * (0.75 + sn * 0.5), now, 0.08);
+      e.boostFilter.frequency.setTargetAtTime(v.boostFlameFreq * (0.75 + sn * 0.5) * dop, now, 0.08);
 
-      const volume = (v.base + v.speedGain * sn + v.throttleGain * Math.abs(thr) + (boosting ? v.boostGain * P.boost : 0)) * P.volume;
+      const baseVol = v.base + v.speedGain * sn + v.throttleGain * Math.abs(thr) + (boosting ? v.boostGain * P.boost : 0);
+      const volume = baseVol * P.volume * spGain;
       e.gain.gain.setTargetAtTime(Math.max(0, volume), now, 0.07);
+      if (e.pan) e.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan || 0)), now, 0.08);
     }
 
     beep(freq, duration, gainLevel, type, delay) {

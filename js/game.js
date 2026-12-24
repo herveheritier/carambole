@@ -521,6 +521,7 @@
           wobbleFreq: 1.7 + i * 0.23,
           x: 0, z: 0, y: 0, pitch: 0, px: 0, pz: 0, vx: 0, vz: 0, angle: 0, angularVel: 0, steer: 0, simLevel: 0,
           boost: 0.55, boostLocked: false, boosting: false, wasBoosting: false, flameAcc: 0,
+          engineVariant: null,
           stun: 0, score: 0, hits: 0, bestHit: 0,
           input: playerInput(),
           aiThink: 0, target: -1, stuck: 0, reverseTimer: 0, aiBoostTimer: 0, aiBoostCooldown: 1.5,
@@ -616,6 +617,7 @@
       // Accélération lissée du joueur, transmise au son du moteur.
       this.enginePrevSpeed = 0;
       this.engineAccel = 0;
+      this.carsAudioOn = false;
 
       // Terrain choisi dans le menu (mémorisé avec les réglages graphiques).
       this.arenaRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="arena"]'));
@@ -2301,6 +2303,8 @@
         car.hits = 0;
         car.bestHit = 0;
         car.input = playerInput();
+        // Le joueur garde le moteur électrique ; chaque rivale tire un son au hasard.
+        car.engineVariant = car.isPlayer ? null : this.audio.randomEngineVariant();
         car.aiThink = 0;
         car.target = -1;
         car.stuck = 0;
@@ -2640,17 +2644,34 @@
         this.updateCameraRoll(dt);
       }
 
-      // Audio du moteur : une seule mise à jour par image, après tous les sous-pas.
+      // Audio des moteurs : une seule mise à jour par image, après tous les sous-pas.
       if (this.state === 'playing' || this.state === 'countdown') {
-        const pi = this.player.input;
-        const speed = Math.sqrt(this.player.vx * this.player.vx + this.player.vz * this.player.vz);
+        const p = this.player;
+        const pi = p.input;
+        const speed = Math.sqrt(p.vx * p.vx + p.vz * p.vz);
         const rawAccel = dt > 0.0005 ? (speed - this.enginePrevSpeed) / dt : 0;
         this.engineAccel += (rawAccel - this.engineAccel) * Math.min(1, dt * 12);
         this.enginePrevSpeed = speed;
-        this.audio.setEngine(speed, pi.throttle, this.player.boosting, true, this.engineAccel);
+        // Repère du joueur pour placer et décaler les moteurs des rivales.
+        const L = this.audio.listener;
+        L.x = p.x; L.z = p.z; L.vx = p.vx; L.vz = p.vz;
+        L.fx = Math.sin(p.angle); L.fz = Math.cos(p.angle);
+        this.audio.setEngine(speed, pi.throttle, p.boosting, true, this.engineAccel);
+        for (let i = 0; i < this.cars.length; i++) {
+          const car = this.cars[i];
+          if (!car.isPlayer) this.audio.updateCarEngine(car, true);
+        }
+        this.carsAudioOn = true;
       } else {
         this.enginePrevSpeed = 0;
         this.engineAccel = 0;
+        if (this.carsAudioOn) {
+          for (let i = 0; i < this.cars.length; i++) {
+            const car = this.cars[i];
+            if (!car.isPlayer) this.audio.stopCarEngine(car);
+          }
+          this.carsAudioOn = false;
+        }
       }
 
       this.updateHud();

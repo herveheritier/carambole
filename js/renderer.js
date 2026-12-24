@@ -1032,6 +1032,25 @@
       }
     }
 
+    // Drapeau du mode drapeau : balise au sol, mât, fanion et sommet lumineux.
+    _drawFlag(flag, time) {
+      const meshes = this.meshes;
+      const box = meshes.box;
+      const cyl = meshes.cylinder;
+      const sphere = meshes.sphere;
+      const ring = meshes.ring;
+      const col = flag.color || [1.0, 0.82, 0.25];
+      const x = flag.x, y = flag.y || 0, z = flag.z;
+      const t = time || 0;
+      const pulse = 0.7 + 0.3 * Math.sin(t * 5.2);
+      this._lit(ring, M.mul(M.T(x, y + 0.07, z), M.S(1.5, 4.0, 1.5)), col, { emissive: 0.9 * pulse });
+      this._lit(cyl, M.mul(M.T(x, y + 1.55, z), M.S(0.10, 3.1, 0.10)), [0.85, 0.86, 0.96], { emissive: 0.3, specular: 0.5 });
+      const sway = Math.sin(t * 3.4) * 0.12;
+      this._lit(box, M.mul(M.T(x + 0.62 + sway, y + 2.62, z), M.S(1.15, 0.72, 0.07)), col, { emissive: 0.85, specular: 0.2 });
+      this._lit(box, M.mul(M.T(x + 0.62 + sway, y + 2.62, z), M.S(0.42, 0.72, 0.09)), [1, 1, 1], { emissive: 0.6 });
+      this._lit(sphere, M.mul(M.T(x, y + 3.18, z), M.S(0.20, 0.20, 0.20)), [1.0, 0.9, 0.45], { emissive: 1.0 });
+    }
+
     _drawCarBody(car, time) {
       const meshes = this.meshes;
       const box = meshes.box;
@@ -1272,6 +1291,8 @@
         if (cars[i] === hidePlayer) continue;
         this._drawCarBody(cars[i], scene.time);
       }
+
+      if (scene.flag) this._drawFlag(scene.flag, scene.time);
 
       // Ombres et halos transparents.
       gl.enable(gl.BLEND);

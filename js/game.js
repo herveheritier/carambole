@@ -6,6 +6,9 @@
   const TAU = Math.PI * 2;
 
   const MATCH_TIME = 90;
+  // Mode drapeau : manche de 3 minutes, 30 secondes de garde pour gagner.
+  const FLAG_MATCH_TIME = 180;
+  const FLAG_HOLD_TIME = 30;
   const START_RADIUS = 13.2;
   const WALL_LIMIT = 22.6;
   const CAR_RADIUS = 1.25;
@@ -86,6 +89,17 @@
       label: 'Expert',
       note: 'Adversaires très rapides et agressifs. Le jeu reste adaptatif pour garder le défi.',
       base: 1.16, span: 0.3, min: 0.98, max: 1.5, aggro: 1.4, stalk: false, maxLead: 0
+    }
+  };
+  // Modes de jeu : carambolage classique ou drapeau à garder.
+  const MODES = {
+    standard: {
+      label: 'Carambolage',
+      note: 'Le mode classique : percutez vos rivaux pour marquer des points pendant 90 secondes.'
+    },
+    flag: {
+      label: 'Drapeau',
+      note: 'Un drapeau apparaît à un emplacement libre du terrain. Attrapez-le et gardez-le 30 secondes pour gagner. Si on vous percute, le drapeau passe à l’attaquant. La manche dure 3 minutes.'
     }
   };
 
@@ -573,6 +587,12 @@
         arenaTrack: $('arena-track'),
         arenaPrev: $('arena-prev'),
         arenaNext: $('arena-next'),
+        modeNote: $('mode-note'),
+        modeCounter: $('mode-counter'),
+        modeViewport: $('mode-viewport'),
+        modeTrack: $('mode-track'),
+        modePrev: $('mode-prev'),
+        modeNext: $('mode-next'),
         difficultyNote: $('difficulty-note'),
         difficultyCounter: $('difficulty-counter'),
         difficultyViewport: $('difficulty-viewport'),
@@ -596,6 +616,9 @@
         raceHud: $('race-hud'),
         raceLap: $('race-lap'),
         raceGate: $('race-gate'),
+        flagHud: $('flag-hud'),
+        flagOwner: $('flag-owner'),
+        flagTimer: $('flag-timer'),
         statsHud: $('stats-hud'),
         speedValue: $('speed-value'),
         fpsValue: $('fps-value'),
@@ -631,6 +654,7 @@
       this.time = 0;
       this.playTime = 0;
       this.matchTime = MATCH_TIME;
+      this.flag = { active: false, x: 0, y: 0, z: 0, holder: null, holdTime: 0, winner: null };
       // Niveau adaptatif des adversaires : 1 = niveau de base, ajusté selon l'écart de score.
       this.aiLevel = 1;
       this.countdown = 0;
@@ -736,7 +760,8 @@
       // Terrain choisi dans le menu (mémorisé avec les réglages graphiques).
       this.arenaRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="arena"]'));
       this.difficultyRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="difficulty"]'));
-      this.carouselIndex = { arena: 0, quality: 0, camera: 0, difficulty: 0 };
+      this.modeRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="mode"]'));
+      this.carouselIndex = { arena: 0, quality: 0, camera: 0, difficulty: 0, mode: 0 };
       this.carouselPos = {};
       this.carouselWrap = {};
       this.carouselSnapTimer = {};
@@ -744,8 +769,10 @@
       this.setupCarouselClones('quality');
       this.setupCarouselClones('camera');
       this.setupCarouselClones('difficulty');
+      this.setupCarouselClones('mode');
       this.arenaId = this.loadArenaId();
       this.difficulty = this.loadDifficulty();
+      this.mode = this.loadMode();
       this.arena = ARENAS[this.arenaId];
       this.obstacles = this.arena.obstacles;
       this.race = this.arena.race || null;
@@ -755,6 +782,8 @@
       this.startRadius = this.arena.startRadius || START_RADIUS;
       this.lastRaceLap = '';
       this.lastRaceGate = '';
+      this.lastFlagOwner = '';
+      this.lastFlagTimer = '';
 
       this.buildLeaderboard();
       this.bindUI();
@@ -767,6 +796,7 @@
       this.syncCameraUI();
       this.syncArenaUI();
       this.syncDifficultyUI();
+      this.syncModeUI();
 
       this.resetRound();
       this.state = 'menu';
@@ -970,7 +1000,7 @@
 
     saveQualityMode() {
       try {
-        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, difficulty: this.difficulty, horizontalView: this.horizontalView, simulation: this.simulation, dualsenseGyro: this.dualsenseGyro, dualsenseAxis: this.dualsenseGyroAxis, dualsenseBias: this.dualsenseBias, camera: this.cameraMode }));
+        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, difficulty: this.difficulty, mode: this.mode, horizontalView: this.horizontalView, simulation: this.simulation, dualsenseGyro: this.dualsenseGyro, dualsenseAxis: this.dualsenseGyroAxis, dualsenseBias: this.dualsenseBias, camera: this.cameraMode }));
       } catch (err) { /* stockage indisponible */ }
     }
 
@@ -1423,6 +1453,40 @@
       if (this.state === 'menu') this.resetRound();
     }
 
+    loadMode() {
+      try {
+        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          if (data && MODES[data.mode]) return data.mode;
+        }
+      } catch (err) { /* stockage indisponible */ }
+      return 'standard';
+    }
+
+    syncModeUI() {
+      const radios = this.modeRadios || [];
+      let index = 0;
+      for (let i = 0; i < radios.length; i++) {
+        const active = radios[i].value === this.mode;
+        radios[i].checked = active;
+        if (active) index = i;
+      }
+      this.updateCarousel('mode', index, 0);
+      const mode = MODES[this.mode] || MODES.standard;
+      if (this.dom.modeNote) this.dom.modeNote.textContent = mode.note;
+    }
+
+    setMode(mode) {
+      if (!MODES[mode] || mode === this.mode) return;
+      this.mode = mode;
+      this.saveQualityMode();
+      this.syncModeUI();
+      this.audio.resume();
+      this.audio.click();
+      if (this.state === 'menu') this.resetRound();
+    }
+
     radioLabel(radio) {
       const label = radio && radio.closest ? radio.closest('label') : null;
       const name = label ? label.querySelector('.quality-name, .arena-box') : null;
@@ -1438,6 +1502,9 @@
       }
       if (kind === 'difficulty') {
         return { radios: this.difficultyRadios || [], track: this.dom.difficultyTrack, counter: this.dom.difficultyCounter };
+      }
+      if (kind === 'mode') {
+        return { radios: this.modeRadios || [], track: this.dom.modeTrack, counter: this.dom.modeCounter };
       }
       return { radios: this.arenaRadios, track: this.dom.arenaTrack, counter: this.dom.arenaCounter };
     }
@@ -1517,6 +1584,7 @@
       if (kind === 'arena') this.setArenaId(radio.value);
       else if (kind === 'quality') this.setQualityMode(radio.value);
       else if (kind === 'difficulty') this.setDifficulty(radio.value);
+      else if (kind === 'mode') this.setMode(radio.value);
       else this.setCameraMode(radio.value);
       // Après la glissière, recentrer sans animation sur la vraie case.
       const self = this;
@@ -1804,7 +1872,16 @@
         })(this.difficultyRadios[i]);
       }
 
+      for (let i = 0; i < this.modeRadios.length; i++) {
+        (function (radio) {
+          radio.addEventListener('change', function () {
+            if (radio.checked) self.setMode(radio.value);
+          });
+        })(this.modeRadios[i]);
+      }
+
       this.bindCarousel('arena', this.dom.arenaViewport, this.dom.arenaTrack, this.dom.arenaPrev, this.dom.arenaNext);
+      this.bindCarousel('mode', this.dom.modeViewport, this.dom.modeTrack, this.dom.modePrev, this.dom.modeNext);
       this.bindCarousel('difficulty', this.dom.difficultyViewport, this.dom.difficultyTrack, this.dom.difficultyPrev, this.dom.difficultyNext);
       this.bindCarousel('quality', this.dom.qualityViewport, this.dom.qualityTrack, this.dom.qualityPrev, this.dom.qualityNext);
       this.bindCarousel('camera', this.dom.cameraViewport, this.dom.cameraTrack, this.dom.cameraPrev, this.dom.cameraNext);
@@ -2388,7 +2465,8 @@
         car.lastBumperTime = -10;
       }
 
-      this.matchTime = MATCH_TIME;
+      this.matchTime = this.matchDuration();
+      this.resetFlag();
       this.aiLevel = (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).base;
       // Recentrage du gyroscope DualSense : la position actuelle devient le point neutre.
       // Un calibrage utilisateur enregistré est conservé.
@@ -2423,7 +2501,8 @@
       if (this.dom.speedValue) this.dom.speedValue.textContent = '0';
       if (this.dom.fpsValue) this.dom.fpsValue.textContent = '60';
       this.dom.scoreValue.textContent = '0';
-      this.dom.timerValue.textContent = '1:30';
+      const startTime = this.matchDuration();
+      this.dom.timerValue.textContent = Math.floor(startTime / 60) + ':' + String(startTime % 60).padStart(2, '0');
       this.dom.timerPanel.classList.remove('urgent');
       this.dom.scorePanel.classList.remove('bump');
       this.dom.boostFill.style.width = '55%';
@@ -2434,13 +2513,21 @@
         this.dom.statsHud.classList.toggle('no-race', !this.race);
       }
       if (this.dom.raceHud) {
-        this.dom.raceHud.classList.toggle('hidden', !this.race);
+        this.dom.raceHud.classList.toggle('hidden', !this.race || this.flag.active);
         this.dom.raceHud.classList.remove('wrong');
         if (this.race) {
           this.dom.raceLap.textContent = 'Tour 1';
           this.dom.raceGate.textContent = 'Porte 1/' + this.gates.length;
         }
       }
+      if (this.dom.flagHud) {
+        this.dom.flagHud.classList.toggle('hidden', !this.flag.active);
+        this.dom.flagHud.classList.remove('wrong');
+        this.dom.flagOwner.textContent = 'Libre';
+        this.dom.flagTimer.textContent = FLAG_HOLD_TIME + ' s pour gagner';
+      }
+      this.lastFlagOwner = '';
+      this.lastFlagTimer = '';
       this.updateLeaderboard(true);
     }
 
@@ -2488,7 +2575,7 @@
 
     beginPlaying() {
       this.state = 'playing';
-      this.matchTime = MATCH_TIME;
+      this.matchTime = this.matchDuration();
       this.playTime = 0;
       this.goFlash = 0.85;
       this.showCountdown('GO !', true);
@@ -2539,7 +2626,15 @@
       this.dom.hurtFlash.classList.remove('on');
 
       const player = this.player;
-      const sorted = this.cars.slice().sort(compareCars);
+      const flagWin = this.flag.active ? this.flag.winner : null;
+      let sorted;
+      if (flagWin) {
+        // Mode drapeau : le gagnant passe en tête, les autres suivent au score.
+        const rest = this.cars.filter(function (c) { return c !== flagWin; }).sort(compareCars);
+        sorted = [flagWin].concat(rest);
+      } else {
+        sorted = this.cars.slice().sort(compareCars);
+      }
       let rank = 1;
       for (let i = 0; i < sorted.length; i++) {
         if (sorted[i].isPlayer) { rank = i + 1; break; }
@@ -2549,7 +2644,17 @@
       title.classList.remove('first', 'podium');
       let subtitle;
 
-      if (rank === 1) {
+      if (flagWin) {
+        if (flagWin.isPlayer) {
+          title.textContent = 'Drapeau conservé !';
+          title.classList.add('first');
+          subtitle = 'Vous avez gardé le drapeau ' + FLAG_HOLD_TIME + ' secondes. ' + formatScore(player.score) + ' points au compteur !';
+        } else {
+          title.textContent = flagWin.name + ' garde le drapeau';
+          title.classList.add('podium');
+          subtitle = flagWin.name + ' a gardé le drapeau ' + FLAG_HOLD_TIME + ' secondes. Reprenez le volant et arrachez-le-lui !';
+        }
+      } else if (rank === 1) {
         title.textContent = 'Champion de l’arène !';
         title.classList.add('first');
         subtitle = 'Vous écrasez la concurrence avec ' + formatScore(player.score) + ' points. Le public en redemande !';
@@ -2678,8 +2783,15 @@
       this.updateHud();
       this.updateMenuIdle();
 
+      let flagScene = null;
+      if (this.flag && this.flag.active && this.state !== 'menu') {
+        const holder = this.flag.holder;
+        if (holder) flagScene = { x: holder.x, y: (holder.y || 0) + 1.05, z: holder.z, color: holder.color };
+        else flagScene = { x: this.flag.x, y: this.flag.y || 0, z: this.flag.z, color: [1.0, 0.82, 0.25] };
+      }
       this.renderer.render({
         time: this.time,
+        flag: flagScene,
         camera: this.camera,
         cars: this.cars,
         player: this.player,
@@ -2720,10 +2832,11 @@
       }
 
       this.resolveCollisions();
-      if (this.race) {
+      if (this.race && !this.flag.active) {
         for (let i = 0; i < this.cars.length; i++) this.checkGates(this.cars[i]);
         this.updateWrongWay(dt);
       }
+      if (this.flag.active) this.updateFlag(dt);
       this.emitBoostParticles(dt);
       this.audio.setEngine(Math.hypot(this.player.vx, this.player.vz), pInput.throttle, this.player.boosting, true);
 
@@ -2732,10 +2845,268 @@
         if (this.hintTime <= 0) this.dom.controlsHint.classList.add('faded');
       }
 
-      if (this.matchTime <= 0) {
+      if (this.state === 'playing' && this.matchTime <= 0) {
         this.matchTime = 0;
+        // Fin du temps en mode drapeau : le porteur du drapeau l'emporte, sinon le score décide.
+        if (this.flag.active && this.flag.holder) this.flag.winner = this.flag.holder;
         this.endRound();
       }
+    }
+
+    /* ---------------- Mode drapeau ---------------- */
+
+    matchDuration() {
+      return this.mode === 'flag' ? FLAG_MATCH_TIME : MATCH_TIME;
+    }
+
+    // Remet le drapeau en place pour la manche : actif seulement en mode drapeau.
+    resetFlag() {
+      const flag = this.flag;
+      flag.active = this.mode === 'flag';
+      flag.holder = null;
+      flag.holdTime = 0;
+      flag.winner = null;
+      flag.x = 0;
+      flag.y = 0;
+      flag.z = 0;
+      if (flag.active) this.placeFlag();
+    }
+
+    // Place le drapeau à un emplacement aléatoire accessible aux voitures.
+    placeFlag() {
+      const flag = this.flag;
+      if (this.track) {
+        // Circuit sur tracé : le drapeau se pose sur la piste, loin de la ligne de départ.
+        const L = this.track.length;
+        const s = L * (0.15 + Math.random() * 0.7);
+        const maxLane = Math.max(1.4, this.track.halfSpan - 3.2);
+        const lane = (Math.random() * 2 - 1) * maxLane;
+        const q = trackPointAt(this.track, s);
+        flag.x = q.x + q.nx * lane;
+        flag.z = q.z + q.nz * lane;
+        flag.y = q.y || 0;
+        return;
+      }
+      if (this.race) {
+        // Circuit en anneau ou en ovale : le drapeau se pose sur la piste.
+        const rx = this.race.rx || this.race.radius;
+        const rz = this.race.rz || this.race.radius;
+        const maxOff = Math.max(1.4, this.race.halfSpan - 3.2);
+        for (let i = 0; i < 40; i++) {
+          const a = Math.random() * TAU;
+          const off = (Math.random() * 2 - 1) * maxOff;
+          const x = (rx + off) * Math.sin(a);
+          const z = (rz + off) * Math.cos(a);
+          if (!this.isFreeSpot(x, z, 2.2)) continue;
+          flag.x = x;
+          flag.z = z;
+          flag.y = 0;
+          return;
+        }
+      }
+      // Arène libre : point au hasard sur le sol, sans obstacle et loin des départs.
+      const limit = Math.max(6, this.bound - 4.5);
+      for (let i = 0; i < 160; i++) {
+        const a = Math.random() * TAU;
+        const r = Math.sqrt(Math.random()) * limit;
+        const x = Math.sin(a) * r;
+        const z = Math.cos(a) * r;
+        if (!this.isFreeSpot(x, z, 3.0)) continue;
+        let clear = true;
+        for (let j = 0; j < this.cars.length; j++) {
+          if (Math.hypot(x - this.cars[j].x, z - this.cars[j].z) < 6) { clear = false; break; }
+        }
+        if (!clear) continue;
+        flag.x = x;
+        flag.z = z;
+        flag.y = 0;
+        return;
+      }
+      // Repli : un point libre proche du centre.
+      flag.x = 0;
+      flag.z = 0;
+      flag.y = 0;
+      for (let r = 4; r < limit; r += 1.5) {
+        for (let k = 0; k < 12; k++) {
+          const a = k * TAU / 12;
+          const x = Math.sin(a) * r, z = Math.cos(a) * r;
+          if (this.isFreeSpot(x, z, 3.0)) { flag.x = x; flag.z = z; return; }
+        }
+      }
+    }
+
+    // Récupération, garde et fin de manche du drapeau.
+    updateFlag(dt) {
+      const flag = this.flag;
+      if (!flag.active || flag.winner) return;
+      if (flag.holder) {
+        flag.holdTime += dt;
+        if (flag.holdTime >= FLAG_HOLD_TIME) {
+          flag.holdTime = FLAG_HOLD_TIME;
+          flag.winner = flag.holder;
+          this.showToast(flag.holder.isPlayer ? 'DRAPEAU CONSERVÉ !' : flag.holder.name + ' GAGNE !', flag.holder.isPlayer ? 'gold' : 'bad');
+          this.endRound();
+        }
+        return;
+      }
+      for (let i = 0; i < this.cars.length; i++) {
+        const car = this.cars[i];
+        if (Math.abs((car.y || 0) - flag.y) > 2.0) continue;
+        if (Math.hypot(car.x - flag.x, car.z - flag.z) < CAR_RADIUS + 1.35) {
+          this.giveFlag(car);
+          break;
+        }
+      }
+    }
+
+    giveFlag(car) {
+      const flag = this.flag;
+      flag.holder = car;
+      flag.holdTime = 0;
+      this.spawnSparks(flag.x, (flag.y || 0) + 1.2, flag.z, 18, 0.65, car.color);
+      if (car.isPlayer) {
+        this.showToast('DRAPEAU ! GARDEZ-LE ' + FLAG_HOLD_TIME + ' S', 'gold');
+        this.audio.gate(true);
+      } else {
+        this.showToast(car.name + ' PREND LE DRAPEAU', 'bad');
+      }
+    }
+
+    // Cible à poursuivre en mode drapeau : le porteur s'il y en a un, sinon le drapeau.
+    // Renvoie null pour le porteur lui-même.
+    flagSeekTarget(car) {
+      const flag = this.flag;
+      if (flag.holder === car) return null;
+      if (flag.holder) return flag.holder;
+      return flag;
+    }
+
+    // Porteur du drapeau : point de fuite à l'opposé du rival le plus proche.
+    pickFlee(car) {
+      let near = null, bestD = Infinity;
+      for (let i = 0; i < this.cars.length; i++) {
+        const o = this.cars[i];
+        if (o === car) continue;
+        const d = Math.hypot(o.x - car.x, o.z - car.z);
+        if (d < bestD) { bestD = d; near = o; }
+      }
+      const away = near ? Math.atan2(car.x - near.x, car.z - near.z) : Math.random() * TAU;
+      for (let i = 0; i < 10; i++) {
+        const a = away + (Math.random() - 0.5) * 1.6;
+        const step = 10 + Math.random() * 6;
+        const x = car.x + Math.sin(a) * step;
+        const z = car.z + Math.cos(a) * step;
+        if (this.isFreeSpot(x, z, 2.6)) {
+          car.aiWanderX = x;
+          car.aiWanderZ = z;
+          return;
+        }
+      }
+      car.aiWanderX = 0;
+      car.aiWanderZ = 0;
+    }
+
+    // IA en mode drapeau sur une arène ou un anneau : poursuivre le drapeau, ou fuir avec.
+    updateFlagAI(car, dt) {
+      car.aiThink -= dt;
+      let tx, tz;
+      const seek = this.flagSeekTarget(car);
+      if (!seek) {
+        // Porteur : fuir le rival le plus proche.
+        if (car.aiThink <= 0 || Math.hypot(car.aiWanderX - car.x, car.aiWanderZ - car.z) < 2.6) {
+          this.pickFlee(car);
+          car.aiThink = 0.7 + Math.random() * 0.5;
+        }
+        tx = car.aiWanderX;
+        tz = car.aiWanderZ;
+      } else {
+        const leadScale = 1 + (this.aiLevel - 1) * 0.8;
+        const lead = (0.22 + Math.min(0.14, Math.hypot(seek.vx || 0, seek.vz || 0) * 0.012)) * leadScale;
+        tx = seek.x + (seek.vx || 0) * lead;
+        tz = seek.z + (seek.vz || 0) * lead;
+      }
+
+      let dx = tx - car.x, dz = tz - car.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      let desired = Math.atan2(dx, dz);
+
+      // Éviter de rester coincé contre la paroi.
+      const r = Math.hypot(car.x, car.z) || 0.001;
+      const wallZone = this.bound - 3.6;
+      if (r > wallZone) {
+        const proximity = M.clamp((r - wallZone) / 3.6, 0, 1);
+        const outward = (dx * car.x + dz * car.z) / (dist * r);
+        const weight = proximity * Math.max(0.25, outward) * 1.8;
+        const toCenter = Math.atan2(-car.x, -car.z);
+        const vx = dx / dist * (1 - weight) + Math.sin(toCenter) * weight;
+        const vz = dz / dist * (1 - weight) + Math.cos(toCenter) * weight;
+        desired = Math.atan2(vx, vz);
+      }
+
+      // Éviter les obstacles : on dévie vers le côté libre.
+      const obstacles = this.obstacles;
+      if (obstacles.length) {
+        const dvx = Math.sin(desired), dvz = Math.cos(desired);
+        const speedNow = Math.hypot(car.vx, car.vz);
+        let ax = 0, az = 0;
+        for (let i = 0; i < obstacles.length; i++) {
+          const ob = obstacles[i];
+          const cr = ob.shape === 'box' ? Math.hypot(ob.hw, ob.hd) : ob.r;
+          const toX = ob.x - car.x, toZ = ob.z - car.z;
+          const od = Math.hypot(toX, toZ) || 0.001;
+          const clear = cr + CAR_RADIUS + 1.1;
+          const reach = clear + 3.4 + speedNow * 0.3;
+          if (od > reach) continue;
+          const ux = toX / od, uz = toZ / od;
+          const facing = ux * dvx + uz * dvz;
+          if (facing < -0.15) continue;
+          const near = M.clamp((reach - od) / (reach - clear), 0, 1);
+          const weight = near * (0.35 + facing);
+          if (weight <= 0) continue;
+          let cross = dvx * uz - dvz * ux;
+          if (Math.abs(cross) < 0.08) cross += (car.id % 2 ? 0.08 : -0.08);
+          const side = cross > 0 ? -1 : 1;
+          ax += side * -dvz * weight * 1.9;
+          az += side * dvx * weight * 1.9;
+        }
+        if (ax !== 0 || az !== 0) desired = Math.atan2(dvx + ax, dvz + az);
+      }
+
+      const diff = M.wrapAngle(desired - car.angle);
+      const absDiff = Math.abs(diff);
+      const wobble = Math.sin(this.time * car.wobbleFreq + car.wobblePhase) * 0.1;
+      let steer = M.clamp(diff * 2.6 + wobble, -1, 1);
+      let throttle = 1;
+      if (absDiff > 2.0) throttle = 0.25;
+      else if (absDiff > 1.15) throttle = 0.65;
+
+      // Détection de blocage : marche arrière brève.
+      const speed = Math.hypot(car.vx, car.vz);
+      if (absDiff > 1.2 && speed < 1.4) car.stuck += dt;
+      else car.stuck = Math.max(0, car.stuck - dt * 2.2);
+      if (car.stuck > 1.0) {
+        car.reverseTimer = 0.65;
+        car.stuck = 0;
+      }
+      if (car.reverseTimer > 0) {
+        car.reverseTimer -= dt;
+        throttle = -1;
+        steer = -Math.sign(diff || 1);
+      }
+
+      if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
+      if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
+      let boost = car.aiBoostTimer > 0 && car.boost > 0.015;
+      if (!boost && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 && absDiff < 0.3 &&
+          dist > 4.5 && dist < 20 && car.boost > 0.5 && r < this.bound - 1.5) {
+        car.aiBoostTimer = 0.5 + Math.random() * 0.4;
+        car.aiBoostCooldown = 2.2 + Math.random() * 2.0;
+        boost = true;
+      }
+
+      car.input.throttle = throttle;
+      car.input.steer = steer;
+      car.input.boost = boost;
     }
 
     /* ---------------- Pilotage ---------------- */
@@ -2894,6 +3265,11 @@
     }
 
     updateAI(car, dt) {
+      // Mode drapeau : sur une arène ou un anneau, l'IA poursuit le drapeau ou fuit avec.
+      if (this.flag.active && !this.track) {
+        this.updateFlagAI(car, dt);
+        return;
+      }
       if (this.race) {
         this.updateCircuitAI(car, dt);
         return;
@@ -3135,6 +3511,25 @@
       const q = trackPointAt(track, near.s + look);
       let tx = q.x + q.nx * lane;
       let tz = q.z + q.nz * lane;
+
+      // Mode drapeau : rejoindre le drapeau ou son porteur le long du tracé.
+      if (this.flag.active) {
+        const seek = this.flagSeekTarget(car);
+        if (seek) {
+          const tNear = nearestOnTrack(track, seek.x, seek.z, seek.y || 0);
+          const L = track.length;
+          const fwd = ((tNear.s - near.s) % L + L) % L;
+          const bwd = L - fwd;
+          if (fwd <= 7 || bwd <= 7) {
+            tx = seek.x + tNear.nx * lane * 0.35;
+            tz = seek.z + tNear.nz * lane * 0.35;
+          } else if (bwd < fwd) {
+            const qb = trackPointAt(track, near.s - look);
+            tx = qb.x + qb.nx * lane;
+            tz = qb.z + qb.nz * lane;
+          }
+        }
+      }
 
       // Petit bonus d'agressivité : viser un rival juste devant, sans quitter la piste.
       const rival = this.cars[car.target];
@@ -3432,6 +3827,21 @@
       const count = Math.min(34, Math.round(6 + closing * 1.4));
       const mx = (a.x + b.x) * 0.5;
       const mz = (a.z + b.z) * 0.5;
+
+      // Mode drapeau : une charge sur le porteur fait passer le drapeau à l'attaquant.
+      if (this.flag.active && this.flag.holder === victim) {
+        this.flag.holder = attacker;
+        this.flag.holdTime = 0;
+        this.spawnSparks(mx, 0.82, mz, 16, 0.7, attacker.color);
+        if (attacker.isPlayer) {
+          this.showToast('DRAPEAU VOLÉ ! GARDEZ-LE ' + FLAG_HOLD_TIME + ' S', 'gold');
+        } else if (victim.isPlayer) {
+          this.showToast(attacker.name + ' PREND LE DRAPEAU', 'bad');
+        } else {
+          this.showToast(attacker.name + ' PREND LE DRAPEAU', 'bad');
+        }
+      }
+
       this.spawnSparks(mx, 0.82, mz, count, power, attacker.color);
 
       const distP = Math.hypot(mx - this.player.x, mz - this.player.z);
@@ -3983,6 +4393,22 @@
           this.lastRaceGate = gateText;
         }
         this.dom.raceHud.classList.toggle('wrong', wrong);
+      }
+
+      if (this.flag && this.flag.active && this.dom.flagHud) {
+        const holder = this.flag.holder;
+        const ownerText = holder ? (holder.isPlayer ? 'Vous' : holder.name) : 'Libre';
+        if (ownerText !== this.lastFlagOwner) {
+          this.lastFlagOwner = ownerText;
+          this.dom.flagOwner.textContent = ownerText;
+          this.dom.flagHud.classList.toggle('wrong', !!holder && !holder.isPlayer);
+        }
+        const left = Math.max(0, Math.ceil(FLAG_HOLD_TIME - this.flag.holdTime));
+        const flagText = holder ? 'Garde ' + left + ' s' : FLAG_HOLD_TIME + ' s pour gagner';
+        if (flagText !== this.lastFlagTimer) {
+          this.lastFlagTimer = flagText;
+          this.dom.flagTimer.textContent = flagText;
+        }
       }
 
       if (this.time - this.lastLbUpdate > 0.12) {

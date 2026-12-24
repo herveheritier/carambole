@@ -40,6 +40,12 @@
         <span id="race-gate" class="race-gate">Porte 1/8</span>
       </aside>
 
+      <aside id="flag-hud" class="race-hud flag-hud hidden" aria-label="Drapeau">
+        <span class="hud-label">Drapeau</span>
+        <strong id="flag-owner">Libre</strong>
+        <span id="flag-timer" class="race-gate">30 s pour gagner</span>
+      </aside>
+
       <aside id="stats-hud" class="stats-hud" aria-label="Vitesse et images par seconde">
         <div class="stat-row">
           <span class="hud-label">Vitesse</span>
@@ -144,6 +150,28 @@
           <p id="arena-counter" class="arena-counter" aria-hidden="true"></p>
         </fieldset>
         <p id="arena-note" class="arena-note" aria-live="polite"></p>
+
+        <fieldset class="arena-group">
+          <legend>Mode</legend>
+          <div class="arena-carousel">
+            <button id="mode-prev" class="arena-nav" type="button" aria-label="Mode précédent">‹</button>
+            <div id="mode-viewport" class="arena-viewport">
+              <div id="mode-track" class="arena-options">
+                <label class="arena-option">
+                  <input type="radio" name="mode" value="standard" checked>
+                  <span class="arena-box">Carambolage</span>
+                </label>
+                <label class="arena-option">
+                  <input type="radio" name="mode" value="flag">
+                  <span class="arena-box">Drapeau</span>
+                </label>
+              </div>
+            </div>
+            <button id="mode-next" class="arena-nav" type="button" aria-label="Mode suivant">›</button>
+          </div>
+          <p id="mode-counter" class="arena-counter" aria-hidden="true"></p>
+        </fieldset>
+        <p id="mode-note" class="arena-note" aria-live="polite"></p>
 
         <fieldset class="arena-group">
           <legend>Difficulté</legend>

@@ -99,6 +99,33 @@ L’option **Gyroscope DualSense** ajoute la direction à partir de l’accélé
 
 L’option **Mode simulation** rend l’accélérateur progressif pour tous les pilotes : plus vous l’enfoncez (gâchette de la manette) ou plus vous le maintenez (clavier, bouton tactile), plus le niveau monte et plus la vitesse maximale augmente. Le niveau met environ trois secondes à atteindre son maximum et redescend vite quand vous relâchez. À fond, la vitesse dépasse la vitesse normale (48 au lieu de 30) et le turbo l’augmente encore. Les adversaires ont les mêmes capacités d’accélération que vous : la progression s’applique aussi à eux. Le choix reste mémorisé.
 
+## Sons du moteur (réglages par URL)
+
+Le son du moteur du joueur est synthétisé par l’API Web Audio et suit la vitesse, l’accélérateur, les accélérations et décélérations, et le turbo. Trois variantes sont disponibles, choisies par le paramètre d’URL `engine` :
+
+- `electric` (par défaut) : moteur électrique feutré, avec un souffle d’air, un ronronnement doux et un léger sifflement. Une flamme sonore accompagne le turbo, et la hauteur monte en accélération puis redescend au frein moteur.
+- `thermal` : moteur thermique adouci, plus grave et plus rauque, avec un filtre qui s’ouvre à l’effort.
+- `classic` : l’ancien son d’origine (dent de scie + carré), gardé pour comparaison.
+
+Chaque réglage se change par l’URL, sans recharger les fichiers. Les valeurs hors bornes sont ramenées dans la plage autorisée ; une valeur absente ou invalide garde la valeur par défaut.
+
+| Paramètre | Effet | Défaut |
+| --- | --- | --- |
+| `engine` | variante : `electric`, `thermal` ou `classic` | `electric` |
+| `enginePitch` | hauteur globale (multiplicateur, 0,2 à 4) | 1 |
+| `engineIdle` | hauteur au ralenti (multiplicateur, 0,2 à 4) | 1 |
+| `engineRange` | écart de hauteur entre ralenti et vitesse max (multiplicateur, 0 à 4) | 1 |
+| `engineCurve` | courbe hauteur / vitesse (exposant, 0,2 à 3) | 0,7 (`electric`), 0,85 (`thermal`), 1 (`classic`) |
+| `engineVolume` | volume global (multiplicateur, 0 à 3) | 1 |
+| `engineFilter` | ouverture du filtre et du souffle (multiplicateur, 0,2 à 5) | 1 |
+| `engineQ` | résonance du filtre (0,2 à 6) | 0,9 (`electric`), 2 (`thermal`), 1,4 (`classic`) |
+| `engineBreath` | niveau du souffle d’air (multiplicateur, 0 à 3) | 1 |
+| `engineDetune` | écart entre les deux oscillateurs (multiplicateur, 0 à 5) | 1 |
+| `engineBoost` | effet du turbo : hauteur, flamme et volume (multiplicateur, 0 à 3) | 1 |
+| `engineAccel` | réaction aux accélérations (multiplicateur, 0 à 3) | 1 |
+
+Exemple : `index.html?engine=thermal&enginePitch=0.9&engineBreath=1.4&engineBoost=1.3`.
+
 ## Technique
 
 - `index.html` : structure de la page et interface (HUD, menus, commandes tactiles).
@@ -106,7 +133,7 @@ L’option **Mode simulation** rend l’accélérateur progressif pour tous les 
 - `js/math.js` : vecteurs, matrices 4×4, caméra et matrice des normales.
 - `js/arenas.js` : données des terrains et des tracés (obstacles, points de contrôle, portes).
 - `js/renderer.js` : contexte WebGL, shaders GLSL, génération des maillages, arène, obstacles, voitures et particules.
-- `js/audio.js` : sons (chocs, turbo, compte à rebours) et ronflement du moteur synthétisés avec l’API Web Audio.
+- `js/audio.js` : sons (chocs, turbo, compte à rebours) et son du moteur (trois variantes réglables par l’URL) synthétisés avec l’API Web Audio.
 - `js/game.js` : boucle de jeu, physique arcade, collisions, IA, score, caméra et interface.
 - `OPTIMISATIONS.md` : objectif et avancement des optimisations de performance et de qualité du code.
 - `js/dualsense/` : modules ES de [herveheritier/dualSenseGyro](https://github.com/herveheritier/dualSenseGyro) (lecture WebHID de la DualSense, calibration, gyroscope et orientation), copiés dans le projet ; `platform.js` détecte le système d’exploitation et choisit la méthode de connexion, et `processor.js` expose en plus le vecteur accéléromètre moyen mesuré au calibrage.

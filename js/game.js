@@ -613,6 +613,9 @@
       this.autoScale = 1;
       this.adaptTimer = 0;
       this.frameEma = 1 / 60;
+      // Accélération lissée du joueur, transmise au son du moteur.
+      this.enginePrevSpeed = 0;
+      this.engineAccel = 0;
 
       // Terrain choisi dans le menu (mémorisé avec les réglages graphiques).
       this.arenaRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="arena"]'));
@@ -2640,7 +2643,14 @@
       // Audio du moteur : une seule mise à jour par image, après tous les sous-pas.
       if (this.state === 'playing' || this.state === 'countdown') {
         const pi = this.player.input;
-        this.audio.setEngine(Math.sqrt(this.player.vx * this.player.vx + this.player.vz * this.player.vz), pi.throttle, this.player.boosting, true);
+        const speed = Math.sqrt(this.player.vx * this.player.vx + this.player.vz * this.player.vz);
+        const rawAccel = dt > 0.0005 ? (speed - this.enginePrevSpeed) / dt : 0;
+        this.engineAccel += (rawAccel - this.engineAccel) * Math.min(1, dt * 12);
+        this.enginePrevSpeed = speed;
+        this.audio.setEngine(speed, pi.throttle, this.player.boosting, true, this.engineAccel);
+      } else {
+        this.enginePrevSpeed = 0;
+        this.engineAccel = 0;
       }
 
       this.updateHud();

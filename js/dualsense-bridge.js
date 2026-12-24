@@ -1,6 +1,7 @@
 /* Pont entre le jeu (scripts classiques) et les modules dualSenseGyro (js/dualsense/). */
 import {
   DualSenseController,
+  getConnectionMethod,
   getGrantedDualSenseDevices,
   isWebHidSupported,
   requestDualSenseDevice
@@ -32,6 +33,23 @@ const bridge = {
 
   get transport() {
     return controller.transport;
+  },
+
+  // Système détecté (linux, windows, macos, other) et méthode de connexion choisie.
+  get platform() {
+    return controller.platform;
+  },
+
+  get method() {
+    return controller.method;
+  },
+
+  get methodLabel() {
+    return controller.methodLabel;
+  },
+
+  get platformSetup() {
+    return getConnectionMethod(controller.platform).setup;
   },
 
   onStatus(fn) {

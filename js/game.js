@@ -1277,9 +1277,17 @@
       } else if (!this.dualsenseGyro) {
         note.textContent = 'Option désactivée : cochez la case pour utiliser l’accéléromètre d’une manette DualSense.';
       } else if (d.connected) {
-        note.textContent = 'Manette connectée' + (api.name ? ' (' + api.name + ')' : '') + '. Inclinez la manette selon l’axe choisi' + (this.dualsenseBias ? ' ; calibrage utilisateur actif.' : ' ; la position neutre est reprise au début de chaque manche.');
+        let text = 'Manette connectée' + (api.name ? ' (' + api.name + ')' : '') + '. Inclinez la manette selon l’axe choisi' + (this.dualsenseBias ? ' ; calibrage utilisateur actif.' : ' ; la position neutre est reprise au début de chaque manche.');
+        if (api.transport === 'bluetooth-lite') {
+          text += ' La manette est en mode Bluetooth réduit (sans gyroscope) : éteignez-la puis rallumez-la, ou supprimez-la et réappairez-la.';
+        }
+        note.textContent = text;
       } else {
-        note.textContent = 'Branchez la manette puis cliquez sur « Connecter une DualSense » et autorisez-la dans la fenêtre du navigateur.';
+        let text = 'Branchez la manette puis cliquez sur « Connecter une DualSense » et autorisez-la dans la fenêtre du navigateur.';
+        if (api.methodLabel) text += ' Méthode : ' + api.methodLabel + '.';
+        // Sous Linux, le pilote noyau gère déjà le mode complet : pas de consigne supplémentaire.
+        if (api.platform !== 'linux' && api.platformSetup) text += ' ' + api.platformSetup;
+        note.textContent = text;
       }
     }
 

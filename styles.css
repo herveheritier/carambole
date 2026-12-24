@@ -11,6 +11,7 @@
   --text: #f8f5ff;
   --muted: #b3b7da;
   --display: Impact, Haettenschweiler, "Arial Narrow Bold", "Arial Black", sans-serif;
+  --score: "DejaVu Sans", Verdana, sans-serif;
   --body: "Trebuchet MS", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
@@ -2145,4 +2146,21 @@ kbd.wide {
   #hurt-flash {
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Chiffres des scores : même police que sous Linux (DejaVu Sans), Verdana en repli sous Windows. */
+.score-panel strong,
+.timer-panel strong,
+.lb-rank,
+.lb-score,
+.race-hud strong,
+.stat-row strong,
+.result-rank,
+.result-points,
+.result-stats strong,
+.quality-name,
+.arena-box,
+.toast,
+.countdown {
+  font-family: var(--score);
 }

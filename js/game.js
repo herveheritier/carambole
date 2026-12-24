@@ -10,6 +10,10 @@
   // Mode drapeau : manche de 3 minutes, 30 secondes de garde pour gagner.
   const FLAG_MATCH_TIME = 180;
   const FLAG_HOLD_TIME = 30;
+  // Course sur circuit : 3 tours. Poursuite : rattraper un rival parti en avance.
+  const RACE_LAPS = 3;
+  const CHASE_CATCH_DIST = 3.2;
+  const CHASE_LEADER_PACE = 0.9;
   const START_RADIUS = 13.2;
   const WALL_LIMIT = 22.6;
   const CAR_RADIUS = 1.25;
@@ -92,7 +96,7 @@
       base: 1.16, span: 0.3, min: 0.98, max: 1.5, aggro: 1.4, stalk: false, maxLead: 0
     }
   };
-  // Modes de jeu : carambolage classique ou drapeau à garder.
+  // Modes de jeu : carambolage, drapeau, et deux courses réservées aux circuits.
   const MODES = {
     standard: {
       label: 'Carambolage',
@@ -101,8 +105,22 @@
     flag: {
       label: 'Drapeau',
       note: 'Un drapeau apparaît à un emplacement libre du terrain. Attrapez-le et gardez-le 30 secondes pour gagner. Si on vous percute, le drapeau passe à l’attaquant. La manche dure 3 minutes.'
+    },
+    race3: {
+      label: 'Course 3 tours',
+      circuitOnly: true,
+      note: 'Course sur circuit : le premier à franchir 3 tours gagne. Si le terrain choisi n’est pas un circuit, le Circuit est sélectionné automatiquement.'
+    },
+    chase: {
+      label: 'Poursuite',
+      circuitOnly: true,
+      note: 'Poursuite sur circuit : un rival part en avance. Rattrapez-le (approchez-le à moins de 3 m) avant la fin du temps pour gagner. S’il n’est pas rattrapé à temps, il gagne. Sur un terrain sans circuit, le Circuit est choisi automatiquement.'
     }
   };
+
+  function isRaceMode(mode) {
+    return mode === 'race3' || mode === 'chase';
+  }
 
   // Tracé libre d'un circuit : spline de Catmull-Rom fermée passant par les points de contrôle,
   // rééchantillonnée à pas constant. Chaque point porte sa tangente et sa normale.
@@ -498,6 +516,12 @@
       this.playTime = 0;
       this.matchTime = MATCH_TIME;
       this.flag = { active: false, x: 0, y: 0, z: 0, holder: null, holdTime: 0, winner: null };
+      // Modes de course : vainqueur, lièvre de la poursuite et temps de chasse.
+      this.raceWinner = null;
+      this.chaseLeader = null;
+      this.chaseHeadStart = 0;
+      this.chaseCaught = false;
+      this.chaseElapsed = 0;
       // Niveau adaptatif des adversaires : 1 = niveau de base, ajusté selon l'écart de score.
       this.aiLevel = 1;
       this.countdown = 0;
@@ -526,7 +550,7 @@
           input: playerInput(),
           aiThink: 0, target: -1, stuck: 0, reverseTimer: 0, aiBoostTimer: 0, aiBoostCooldown: 1.5,
           aiRest: 0, aiWanderX: 0, aiWanderZ: 0,
-          gateNext: 0, laps: 0, gatesPassed: 0, trackIdx: -1,
+          gateNext: 0, laps: 0, gatesPassed: 0, trackIdx: -1, finishPos: 0,
           wrongT: 0, wrongWarned: false, laneOffset: ((i % 3) - 1) * 2.2,
           lastWallHit: -10, lastBumper: null, lastBumperTime: -10
         };
@@ -638,6 +662,10 @@
       this.difficulty = this.loadDifficulty();
       this.difficultyDef = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
       this.mode = this.loadMode();
+      // Un mode de course ne s'utilise que sur un circuit : sinon on prend le Circuit.
+      if (MODES[this.mode].circuitOnly && !(ARENAS[this.arenaId] && ARENAS[this.arenaId].race)) {
+        this.arenaId = 'circuit';
+      }
       this.loadArena(this.arenaId);
       this.lastRaceLap = '';
       this.lastRaceGate = '';
@@ -704,7 +732,8 @@
 
     updateLeaderboard(force) {
       if (!force && !this.hudVisible) return;
-      const sorted = this.cars.slice().sort(compareCars);
+      const raceMode = isRaceMode(this.mode);
+      const sorted = raceMode ? this.raceStandings() : this.cars.slice().sort(compareCars);
       const order = this.lbOrder;
       let needReorder = force || order.length !== sorted.length;
       for (let i = 0; i < sorted.length; i++) {
@@ -713,17 +742,18 @@
         const rankText = String(i + 1);
         if (el.rank.textContent !== rankText) el.rank.textContent = rankText;
 
+        const shown = raceMode ? this.raceStandingText(car) : formatScore(car.score);
         const prev = this.lbLastScores[car.id];
         if (force) {
-          el.score.textContent = formatScore(car.score);
+          el.score.textContent = shown;
           el.li.classList.remove('score-pop');
-        } else if (prev !== car.score) {
-          el.score.textContent = formatScore(car.score);
+        } else if (prev !== shown) {
+          el.score.textContent = shown;
           el.li.classList.remove('score-pop');
           void el.li.offsetWidth;
           el.li.classList.add('score-pop');
         }
-        this.lbLastScores[car.id] = car.score;
+        this.lbLastScores[car.id] = shown;
         if (order[i] !== car.id) needReorder = true;
         order[i] = car.id;
       }
@@ -1318,6 +1348,11 @@
     setMode(mode) {
       if (!MODES[mode] || mode === this.mode) return;
       this.mode = mode;
+      // Mode de course : on bascule sur le Circuit si le terrain n'en est pas un.
+      if (MODES[mode].circuitOnly && !this.race) {
+        this.loadArena('circuit');
+        this.syncArenaUI();
+      }
       this.saveQualityMode();
       this.syncModeUI();
       this.audio.resume();
@@ -1547,6 +1582,11 @@
     setArenaId(id) {
       if (!ARENAS[id] || id === this.arenaId) return;
       this.loadArena(id);
+      // Un mode de course ne s'utilise que sur un circuit : sinon retour au Carambolage.
+      if (MODES[this.mode].circuitOnly && !this.race) {
+        this.mode = 'standard';
+        this.syncModeUI();
+      }
       this.saveQualityMode();
       this.syncArenaUI();
       this.audio.resume();
@@ -2246,6 +2286,18 @@
     /* ---------------- Déroulement d'une manche ---------------- */
 
     resetRound() {
+      this.raceWinner = null;
+      this.chaseLeader = null;
+      this.chaseCaught = false;
+      this.chaseElapsed = 0;
+      this.chaseHeadStart = 0;
+      if (this.mode === 'chase' && this.race && this.cars.length > 1) {
+        // Un adversaire au hasard part en avance sur la piste.
+        const idx = 1 + Math.floor(Math.random() * (this.cars.length - 1));
+        this.chaseLeader = this.cars[idx] || this.cars[1];
+        const len = this.circuitLength();
+        this.chaseHeadStart = Math.max(22, Math.min(len * 0.12, 80));
+      }
       for (let i = 0; i < this.cars.length; i++) {
         const car = this.cars[i];
         if (this.race) {
@@ -2279,13 +2331,22 @@
           car.pitch = 0;
           car.angle = Math.atan2(-car.x, -car.z);
         }
+        if (car === this.chaseLeader) this.placeAheadOnCircuit(car, this.chaseHeadStart);
         car.px = car.x;
         car.pz = car.z;
         if (!this.track) { car.y = 0; car.pitch = 0; }
         car.gateNext = 0;
         car.laps = 0;
         car.gatesPassed = 0;
+        car.finishPos = 0;
         car.trackIdx = -1;
+        if (car === this.chaseLeader) {
+          const count = this.gates.length || 1;
+          const advance = Math.floor(this.chaseHeadStart / (this.circuitLength() / count));
+          car.gatesPassed = advance;
+          car.gateNext = advance % count;
+          car.laps = Math.floor(advance / count);
+        }
         car.wrongT = 0;
         car.wrongWarned = false;
         car.vx = 0;
@@ -2375,8 +2436,16 @@
         this.dom.raceHud.classList.toggle('hidden', !this.race || this.flag.active);
         this.dom.raceHud.classList.remove('wrong');
         if (this.race) {
-          this.dom.raceLap.textContent = 'Tour 1';
-          this.dom.raceGate.textContent = 'Porte 1/' + this.gates.length;
+          if (this.mode === 'race3') {
+            this.dom.raceLap.textContent = 'Tour 1/' + RACE_LAPS;
+            this.dom.raceGate.textContent = 'Porte 1/' + this.gates.length;
+          } else if (this.mode === 'chase') {
+            this.dom.raceLap.textContent = 'Tour 1';
+            this.dom.raceGate.textContent = 'Écart ' + Math.round(this.chaseHeadStart) + ' m';
+          } else {
+            this.dom.raceLap.textContent = 'Tour 1';
+            this.dom.raceGate.textContent = 'Porte 1/' + this.gates.length;
+          }
         }
       }
       if (this.dom.flagHud) {
@@ -2485,11 +2554,19 @@
 
       const player = this.player;
       const flagWin = this.flag.active ? this.flag.winner : null;
+      const raceMode = isRaceMode(this.mode) && !!this.race;
+      let raceWin = null;
       let sorted;
       if (flagWin) {
         // Mode drapeau : le gagnant passe en tête, les autres suivent au score.
         const rest = this.cars.filter(function (c) { return c !== flagWin; }).sort(compareCars);
         sorted = [flagWin].concat(rest);
+      } else if (raceMode) {
+        // Course ou poursuite : le vainqueur passe en tête, puis le classement de course.
+        this.raceWinner = this.raceWinner || this.raceStandings()[0];
+        raceWin = this.raceWinner;
+        const standings = this.raceStandings();
+        sorted = [raceWin].concat(standings.filter(function (c) { return c !== raceWin; }));
       } else {
         sorted = this.cars.slice().sort(compareCars);
       }
@@ -2511,6 +2588,29 @@
           title.textContent = flagWin.name + ' garde le drapeau';
           title.classList.add('podium');
           subtitle = flagWin.name + ' a gardé le drapeau ' + FLAG_HOLD_TIME + ' secondes. Reprenez le volant et arrachez-le-lui !';
+        }
+      } else if (this.mode === 'race3' && raceMode) {
+        if (raceWin && raceWin.isPlayer) {
+          title.textContent = 'Course gagnée !';
+          title.classList.add('first');
+          subtitle = 'Vous franchissez les ' + RACE_LAPS + ' tours en premier sur ce circuit. Belle course !';
+        } else {
+          title.textContent = (raceWin ? raceWin.name : 'Un rival') + ' remporte la course';
+          title.classList.add('podium');
+          subtitle = (raceWin ? raceWin.name : 'Un rival') + ' a franchi les ' + RACE_LAPS + ' tours en premier. Vous terminez ' + rank + (rank === 1 ? 'er' : 'e') + ' : reprenez le volant pour la revanche !';
+        }
+      } else if (this.mode === 'chase' && raceMode) {
+        const leaderName = this.chaseLeader ? this.chaseLeader.name : 'Le lièvre';
+        if (raceWin && raceWin.isPlayer) {
+          title.textContent = 'Poursuite réussie !';
+          title.classList.add('first');
+          subtitle = 'Vous avez rattrapé ' + leaderName + ' en ' + Math.round(this.chaseElapsed) + ' secondes. Il ne vous échappera plus !';
+        } else {
+          title.textContent = leaderName + ' garde son avance';
+          title.classList.add('podium');
+          const leader = this.chaseLeader;
+          const gap = leader ? Math.round(Math.hypot(player.x - leader.x, player.z - leader.z)) : 0;
+          subtitle = leaderName + ' a échappé à la poursuite : il vous restait ' + gap + ' m à combler à la fin du temps. Reprenez le volant et rattrapez-le !';
         }
       } else if (rank === 1) {
         title.textContent = 'Champion de l’arène !';
@@ -2565,7 +2665,7 @@
 
         const pts = document.createElement('span');
         pts.className = 'result-points';
-        pts.textContent = formatScore(car.score);
+        pts.textContent = raceMode ? this.raceResultText(car) : formatScore(car.score);
 
         row.appendChild(rk);
         row.appendChild(dot);
@@ -2744,18 +2844,106 @@
         if (this.hintTime <= 0) this.dom.controlsHint.classList.add('faded');
       }
 
+      // Poursuite : la manche s'arrête dès que le joueur arrive à portée du lièvre.
+      if (this.mode === 'chase' && this.race && this.state === 'playing') {
+        this.chaseElapsed += dt;
+        const leader = this.chaseLeader;
+        if (leader && !this.chaseCaught) {
+          const pd = Math.hypot(this.player.x - leader.x, this.player.z - leader.z);
+          if (pd < CHASE_CATCH_DIST && Math.abs((this.player.y || 0) - (leader.y || 0)) < 2.5) {
+            this.chaseCaught = true;
+            this.raceWinner = this.player;
+            this.showToast('RATTRAPÉ !', 'gold');
+            this.endRound();
+            return;
+          }
+        }
+      }
+
       if (this.state === 'playing' && this.matchTime <= 0) {
         this.matchTime = 0;
         // Fin du temps en mode drapeau : le porteur du drapeau l'emporte, sinon le score décide.
         if (this.flag.active && this.flag.holder) this.flag.winner = this.flag.holder;
+        // Course : le mieux placé l'emporte. Poursuite : le lièvre l'emporte s'il n'est pas rattrapé.
+        if (this.mode === 'race3' && this.race && !this.raceWinner) this.raceWinner = this.raceStandings()[0];
+        if (this.mode === 'chase' && this.race && !this.raceWinner) this.raceWinner = this.chaseLeader || this.raceStandings()[0];
         this.endRound();
       }
+    }
+
+    /* ---------------- Modes de course sur circuit ---------------- */
+
+    // Longueur d'un tour : tracé libre, sinon périmètre approché de l'ellipse.
+    circuitLength() {
+      if (this.track) return this.track.length;
+      const race = this.race;
+      if (!race) return 100;
+      const rx = race.rx || race.radius || 15;
+      const rz = race.rz || race.radius || 15;
+      return Math.PI * (3 * (rx + rz) - Math.sqrt((3 * rx + rz) * (rx + 3 * rz)));
+    }
+
+    // Place une voiture plus loin sur le circuit (avance de la poursuite).
+    placeAheadOnCircuit(car, dist) {
+      const track = this.track;
+      if (track) {
+        const q = trackPointAt(track, dist, this._scratch.pointA);
+        const lane = M.clamp(car.laneOffset, -(track.halfSpan - 2.5), track.halfSpan - 2.5);
+        car.x = q.x + q.nx * lane;
+        car.z = q.z + q.nz * lane;
+        car.y = q.y || 0;
+        car.pitch = -Math.atan(q.slope || 0);
+        car.angle = Math.atan2(q.tx, q.tz);
+        return;
+      }
+      const race = this.race;
+      const rx = race.rx || race.radius;
+      const rz = race.rz || race.radius;
+      const lane = M.clamp(car.laneOffset, -(race.halfSpan - 2.5), race.halfSpan - 2.5);
+      const frac = ((dist / this.circuitLength()) % 1 + 1) % 1;
+      const a = frac * TAU;
+      car.x = (rx + lane) * Math.sin(a);
+      car.z = (rz + lane) * Math.cos(a);
+      car.y = 0;
+      car.pitch = 0;
+      car.angle = Math.atan2(rx * Math.cos(a), -rz * Math.sin(a));
+    }
+
+    // Classement des courses : premier arrivé, puis progression sur la piste.
+    raceStandings() {
+      const self = this;
+      return this.cars.slice().sort(function (a, b) {
+        if (a.finishPos && b.finishPos) return a.finishPos - b.finishPos;
+        if (a.finishPos) return -1;
+        if (b.finishPos) return 1;
+        const diff = self.raceProgress(b) - self.raceProgress(a);
+        if (Math.abs(diff) > 0.0001) return diff;
+        return compareCars(a, b);
+      });
+    }
+
+    // Texte court affiché dans le classement et les résultats des modes de course.
+    raceStandingText(car) {
+      if (this.mode === 'race3') return Math.min(car.laps + 1, RACE_LAPS) + '/' + RACE_LAPS;
+      return 'T' + (car.laps + 1);
+    }
+
+    raceResultText(car) {
+      if (this.mode === 'race3') return Math.min(car.laps, RACE_LAPS) + '/' + RACE_LAPS + ' tours';
+      return 'Tour ' + (car.laps + 1);
     }
 
     /* ---------------- Mode drapeau ---------------- */
 
     matchDuration() {
-      return this.mode === 'flag' ? FLAG_MATCH_TIME : MATCH_TIME;
+      if (this.mode === 'flag') return FLAG_MATCH_TIME;
+      if (this.mode === 'race3' && this.race) {
+        return Math.round(M.clamp((RACE_LAPS * this.circuitLength()) / 8 + 30, 120, 1200));
+      }
+      if (this.mode === 'chase' && this.race) {
+        return Math.round(M.clamp(this.circuitLength() / 8 + 30, 60, 600));
+      }
+      return MATCH_TIME;
     }
 
     // Remet le drapeau en place pour la manche : actif seulement en mode drapeau.
@@ -3324,6 +3512,8 @@
         steer = -Math.sign(diff || 1);
       }
       let boost = this.decideAIBoost(car, dt, absDiff, absDiff < 0.22 && car.boost > 0.55);
+      // Poursuite : le lièvre roule un peu moins vite pour rester rattrapable.
+      if (car === this.chaseLeader) { throttle = Math.min(throttle, CHASE_LEADER_PACE); boost = false; }
 
       const stalk = this.stalkLimit(car);
       if (stalk < 1) {
@@ -3411,6 +3601,8 @@
         steer = -Math.sign(diff || 1);
       }
       let boost = this.decideAIBoost(car, dt, absDiff, absDiff < 0.2 && bend < 0.25 && car.boost > 0.55);
+      // Poursuite : le lièvre roule un peu moins vite pour rester rattrapable.
+      if (car === this.chaseLeader) { throttle = Math.min(throttle, CHASE_LEADER_PACE); boost = false; }
 
       const stalk = this.stalkLimit(car);
       if (stalk < 1) {
@@ -3488,6 +3680,13 @@
         this.showToast(lap ? '+' + pts + ' TOUR ' + car.laps + ' !' : '+' + pts + ' PORTE ' + car.gateNext + '/' + count, lap ? 'gold' : 'good');
         this.audio.gate(lap);
         this.spawnSparks(gate.x, (gate.y || 0) + 1.1, gate.z, lap ? 18 : 8, 0.5, lap ? [1, 0.85, 0.3] : [0.3, 0.95, 1], gate.tx, gate.tz);
+      }
+      // Course de 3 tours : le premier à boucler le dernier tour gagne.
+      if (this.mode === 'race3' && this.race && car.laps >= RACE_LAPS && !this.raceWinner) {
+        car.finishPos = 1;
+        this.raceWinner = car;
+        if (car.isPlayer) this.showToast('ARRIVÉE !', 'gold');
+        this.endRound();
       }
     }
 
@@ -4234,8 +4433,14 @@
 
       if (this.race && this.dom.raceHud) {
         const wrong = p.wrongT > 0.9;
-        const lapText = 'Tour ' + (p.laps + 1);
-        const gateText = wrong ? 'Sens interdit !' : 'Porte ' + (p.gateNext + 1) + '/' + this.gates.length;
+        let lapText = 'Tour ' + (p.laps + 1);
+        let gateText = wrong ? 'Sens interdit !' : 'Porte ' + (p.gateNext + 1) + '/' + this.gates.length;
+        if (this.mode === 'race3') {
+          lapText = 'Tour ' + Math.min(p.laps + 1, RACE_LAPS) + '/' + RACE_LAPS;
+        } else if (this.mode === 'chase' && this.chaseLeader) {
+          const gap = Math.max(0, Math.round(Math.hypot(p.x - this.chaseLeader.x, p.z - this.chaseLeader.z)));
+          gateText = wrong ? 'Sens interdit !' : 'Écart ' + gap + ' m';
+        }
         if (lapText !== this.lastRaceLap) {
           this.dom.raceLap.textContent = lapText;
           this.lastRaceLap = lapText;

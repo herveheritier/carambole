@@ -1072,6 +1072,10 @@ kbd.wide {
   margin-top: 18px;
 }
 
+.mobile-only {
+  display: none;
+}
+
 .quality-group legend {
   margin: 0 auto 10px;
   padding: 0;
@@ -1600,6 +1604,14 @@ kbd.wide {
 @media (hover: none) and (pointer: coarse) {
   .touch-controls {
     display: flex;
+  }
+
+  .mobile-only {
+    display: block;
+  }
+
+  .desktop-only {
+    display: none;
   }
 
   .controls-hint,

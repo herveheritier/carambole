@@ -3,6 +3,7 @@
   'use strict';
 
   const M = global.M;
+  const ARENAS = global.CARAMBOLA_ARENAS;
   const TAU = Math.PI * 2;
 
   const MATCH_TIME = 90;
@@ -103,200 +104,6 @@
     }
   };
 
-  function ringPosts(radius, count, offset, r, colors) {
-    const list = [];
-    for (let i = 0; i < count; i++) {
-      const a = offset + i * TAU / count;
-      list.push({ shape: 'circle', x: Math.sin(a) * radius, z: Math.cos(a) * radius, r: r, color: colors[i % colors.length] });
-    }
-    return list;
-  }
-
-  const ACCENT_PINK = [1.0, 0.3, 0.6];
-  const ACCENT_CYAN = [0.16, 0.82, 1.0];
-  const ACCENT_AMBER = [1.0, 0.75, 0.25];
-  const ACCENT_VIOLET = [0.66, 0.43, 1.0];
-
-  // Terrains : obstacles en cercle (shape 'circle', rayon r) ou en bloc (shape 'box', demi-tailles hw et hd).
-  const ARENAS = {
-    classic: {
-      name: 'Arène classique',
-      note: 'L’arène ronde d’origine : aucune cachette, que des carambolages.',
-      obstacles: []
-    },
-    bumpers: {
-      name: 'Parc à obstacles',
-      note: 'Un vaste parc : un pilier central, six tampons, six bornes et de longues distances pour de grandes charges.',
-      bound: 45.2,
-      startRadius: 26.4,
-      obstacles: [{ shape: 'circle', x: 0, z: 0, r: 3.0, kind: 'island', color: ACCENT_PINK }]
-        .concat(ringPosts(20.0, 6, 0, 1.2, [ACCENT_AMBER, ACCENT_VIOLET]))
-        .concat(ringPosts(36.4, 6, Math.PI / 6, 1.0, [ACCENT_CYAN, ACCENT_PINK]))
-    },
-    ring: {
-      name: 'L’anneau',
-      note: 'Une grande île occupe le centre : le circuit fait le tour et les dépassements se jouent à l’extérieur.',
-      obstacles: [{ shape: 'circle', x: 0, z: 0, r: 7.9, kind: 'island', color: ACCENT_VIOLET }]
-        .concat(ringPosts(17.6, 4, Math.PI / 4, 0.95, [ACCENT_CYAN, ACCENT_AMBER]))
-    },
-    eight: {
-      name: 'Double anneau',
-      note: 'Deux îles côte à côte forment un circuit en huit : croisements, sens inverses et belles frayeurs.',
-      obstacles: [
-        { shape: 'circle', x: -9, z: 0, r: 4.8, kind: 'island', color: ACCENT_CYAN },
-        { shape: 'circle', x: 9, z: 0, r: 4.8, kind: 'island', color: ACCENT_AMBER }
-      ]
-    },
-    circuit: {
-      name: 'Circuit',
-      note: 'Un anneau à sens unique : huit portes dans l’ordre. Portes et tours rapportent des points. Suivez la porte verte.',
-      obstacles: [{ shape: 'circle', x: 0, z: 0, r: 7.3, kind: 'island', color: ACCENT_CYAN }],
-      race: { gates: 8, radius: 15.2, halfSpan: 7.6, points: 20, lapBonus: 60 }
-    },
-    stadium: {
-      name: 'Grand stade',
-      note: 'Immense stade : deux couronnes de plots et une île centrale pour de longs sprints et de grandes charges.',
-      bound: 42,
-      startRadius: 25,
-      obstacles: [{ shape: 'circle', x: 0, z: 0, r: 6.2, kind: 'island', color: ACCENT_PINK }]
-        .concat(ringPosts(15.5, 8, 0, 1.3, [ACCENT_AMBER, ACCENT_VIOLET]))
-        .concat(ringPosts(31.5, 10, Math.PI / 10, 1.15, [ACCENT_CYAN, ACCENT_PINK]))
-    },
-    grandcircuit: {
-      name: 'Grand circuit',
-      note: 'Un grand ovale de douze portes hors de l’arène classique : trois îles au centre, 25 points par porte.',
-      bound: 48,
-      obstacles: [
-        { shape: 'circle', x: 0, z: 0, r: 9, kind: 'island', color: ACCENT_PINK },
-        { shape: 'circle', x: -17.5, z: 0, r: 6.5, kind: 'island', color: ACCENT_CYAN },
-        { shape: 'circle', x: 17.5, z: 0, r: 6.5, kind: 'island', color: ACCENT_AMBER }
-      ],
-      race: { gates: 12, rx: 38, rz: 30, halfSpan: 8, points: 25, lapBonus: 80 }
-    },
-    giantloop: {
-      name: 'Anneau géant',
-      note: 'Un anneau de 36 m de rayon autour d’une immense île : quatorze portes, 25 points par porte.',
-      bound: 48,
-      obstacles: [{ shape: 'circle', x: 0, z: 0, r: 25, kind: 'island', color: ACCENT_VIOLET }],
-      race: { gates: 14, radius: 36, halfSpan: 9, points: 25, lapBonus: 80 }
-    },
-    megakart: {
-      name: 'Méga karting',
-      note: 'Un circuit de karting de 344 m : ligne droite, chicane, épingle et courbes en S. Seize portes et 100 points par tour.',
-      bound: 74,
-      obstacles: [
-        { shape: 'circle', x: 5, z: 0.5, r: 8.6, kind: 'island', color: ACCENT_PINK },
-        { shape: 'circle', x: -15, z: 13.5, r: 5.0, kind: 'island', color: ACCENT_AMBER },
-        { shape: 'circle', x: 22, z: 16, r: 5.4, kind: 'island', color: ACCENT_CYAN },
-        { shape: 'circle', x: -23.5, z: -18, r: 6.4, kind: 'island', color: ACCENT_VIOLET },
-        { shape: 'circle', x: 2, z: 18.5, r: 3.2, kind: 'island', color: ACCENT_AMBER },
-        { shape: 'circle', x: -10.5, z: -8.5, r: 3.4, kind: 'island', color: ACCENT_CYAN }
-      ].concat(ringPosts(73.3, 16, 0, 0.7, [ACCENT_AMBER, ACCENT_CYAN])),
-      race: {
-        gates: 16, halfSpan: 6.5, points: 25, lapBonus: 100,
-        path: [
-          [8, 47.5], [30, 44.5], [46, 37.5], [56, 23.5], [54.5, 6], [46, -5], [37.5, -13.5], [34.5, -27.5], [22, -33], [3.5, -33],
-          [-13.5, -42], [-33, -47.5], [-50.5, -40.5], [-56, -23.5], [-51.5, -6], [-38.5, 0.5], [-32, 13.5], [-37.5, 27.5], [-29, 40.5], [-18, 47.5]
-        ]
-      }
-    },
-    mountains: {
-      name: 'Montagnes russes',
-      note: 'Plus de 540 m de piste, montées jusqu’à 9 m et bosses. Vingt-quatre portes, 150 points par tour.',
-      bound: 96,
-      obstacles: [
-        { shape: 'circle', x: 0, z: 0, r: 16, kind: 'island', color: ACCENT_VIOLET },
-        { shape: 'circle', x: -2, z: 34, r: 7, kind: 'island', color: ACCENT_AMBER },
-        { shape: 'circle', x: 2, z: 48, r: 6, kind: 'island', color: ACCENT_PINK },
-        { shape: 'circle', x: 34, z: 14, r: 6, kind: 'island', color: ACCENT_CYAN },
-        { shape: 'circle', x: -38, z: 16, r: 7, kind: 'island', color: ACCENT_PINK },
-        { shape: 'circle', x: 30, z: -26, r: 6, kind: 'island', color: ACCENT_AMBER },
-        { shape: 'circle', x: -32, z: -30, r: 8, kind: 'island', color: ACCENT_CYAN },
-        { shape: 'circle', x: 0, z: -48, r: 8, kind: 'island', color: ACCENT_VIOLET }
-      ],
-      race: {
-        gates: 24, halfSpan: 7.5, points: 30, lapBonus: 150,
-        // Points de contrôle [x, z, hauteur] : montées, descentes et bosses.
-        path: [
-          [8, 84, 0], [30, 82, 3], [50, 72, 6.2], [66, 56, 8.8], [76, 38, 7.5], [72, 18, 3.8], [62, 2, 1.0], [72, -16, 0.4], [80, -36, 2.5], [68, -54, 5.6],
-          [50, -70, 8.2], [30, -82, 6.2], [10, -84, 2.4], [-10, -84, 4.8], [-30, -80, 1.4], [-50, -70, 4.2], [-68, -54, 6.8], [-78, -36, 4.0], [-82, -16, 0.6], [-76, 4, 3.2],
-          [-80, 26, 6.4], [-68, 48, 8.6], [-48, 62, 5.2], [-26, 74, 2.0], [-6, 82, 1.6]
-        ]
-      }
-    },
-    giantmountains: {
-      name: 'Montagnes géantes',
-      note: 'Le plus grand circuit : plus de 1 000 m de piste, un tunnel sous un pont, trente-deux portes et 200 points par tour.',
-      bound: 140,
-      obstacles: [
-        { shape: 'circle', x: 52, z: 32, r: 5, kind: 'island', color: ACCENT_CYAN },
-        { shape: 'circle', x: -16, z: 42, r: 9, kind: 'island', color: ACCENT_PINK },
-        { shape: 'circle', x: 4, z: -64, r: 7, kind: 'island', color: ACCENT_AMBER },
-        { shape: 'circle', x: -2, z: -12, r: 4, kind: 'island', color: ACCENT_VIOLET },
-        { shape: 'circle', x: -68, z: 30, r: 8, kind: 'island', color: ACCENT_CYAN },
-        { shape: 'circle', x: 34, z: -62, r: 6, kind: 'island', color: ACCENT_VIOLET },
-        { shape: 'circle', x: 0, z: 70, r: 8, kind: 'island', color: ACCENT_AMBER },
-        { shape: 'circle', x: -60, z: 68, r: 7, kind: 'island', color: ACCENT_PINK }
-      ],
-      race: {
-        gates: 32, halfSpan: 8.5, points: 35, lapBonus: 200,
-        // Points de contrôle [x, z, hauteur] : montées, descentes et bosses.
-        // Le pont (autour de z = 8, x de 40 à 0, à environ 11 m) passe au-dessus du tunnel
-        // de la ligne droite nord-sud (x = 20, hauteur 0).
-        path: [
-          [14, 96, 0.6], [-8, 99, 2.4], [-30, 93, 5.6], [-52, 98, 2.4], [-74, 93, 6.4],
-          [-90, 86, 3.4],
-          [-98, 66, 9.7], [-89, 38, 8.3], [-99, 12, 5.0], [-90, -14, 7.8], [-100, -40, 3.1],
-          [-90, -64, 7.6], [-82, -86, 7.9],
-          [-58, -93, 12.5], [-34, -86, 7.3], [-8, -96, 8.4], [18, -88, 7.2], [44, -96, 11.7],
-          [70, -88, 7.0], [83, -89, 4.5], [93, -84, 4.9], [97, -72, 8.1],
-          [93, -50, 10.8], [99, -26, 6.6], [94, -8, 9.6], [87, 0, 11.2],
-          [78, 4, 10.6], [62, 10, 11.8], [40, 6, 11.4], [20, 10, 11.2], [0, 6, 11.6],
-          [-22, 10, 10.8], [-40, 2, 8.4],
-          [-54, -12, 5.7], [-50, -34, 3.4], [-30, -48, 1.6], [-6, -46, 0.7], [10, -36, 0.4],
-          [20, -22, 0.2], [20, -8, 0.0], [20, 4, 0.0], [20, 16, 0.0], [20, 28, 0.3],
-          [30, 42, 2.0], [50, 50, 5.5], [62, 64, 3.9], [56, 82, 2.8], [38, 93, 4.8],
-          [22, 94, 2.0]
-        ]
-      }
-    },
-    titanmountains: {
-      name: 'Montagnes titan',
-      note: 'Le circuit des records : plus de 2 300 m de piste large de 34 m, montées jusqu’à 20 m et quarante portes.',
-      bound: 240,
-      obstacles: [
-        { shape: 'circle', x: 168, z: 28, r: 10, kind: 'island', color: ACCENT_CYAN },
-        { shape: 'circle', x: -192, z: -30, r: 11, kind: 'island', color: ACCENT_PINK },
-        { shape: 'circle', x: -188, z: 35, r: 9, kind: 'island', color: ACCENT_AMBER },
-        { shape: 'circle', x: -182, z: -92, r: 9, kind: 'island', color: ACCENT_VIOLET },
-        { shape: 'circle', x: -190, z: 95, r: 9, kind: 'island', color: ACCENT_CYAN },
-        { shape: 'circle', x: -70, z: -180, r: 11, kind: 'island', color: ACCENT_AMBER },
-        { shape: 'circle', x: 10, z: -185, r: 12, kind: 'island', color: ACCENT_PINK },
-        { shape: 'circle', x: 90, z: -182, r: 10, kind: 'island', color: ACCENT_VIOLET },
-        { shape: 'circle', x: 140, z: -168, r: 8, kind: 'island', color: ACCENT_CYAN }
-      ].concat(ringPosts(239.2, 24, 0, 0.8, [ACCENT_AMBER, ACCENT_CYAN])),
-      race: {
-        gates: 40, halfSpan: 17, points: 40, lapBonus: 300,
-        // Points de contrôle [x, z, hauteur] : quatre longues rangées en lacets,
-        // reliées par des virages larges, puis un retour par l’est et le nord.
-        path: [
-          [-112, 116, 1.0], [-75, 126, 4.0], [-35, 116, 8.0], [5, 124, 12.5], [45, 116, 15.5], [85, 124, 11.0], [112, 116, 6.0],
-          [136, 110, 3.0], [148, 96, 1.0], [148, 82, 0.5], [138, 68, 0.3],
-          [124, 64, 1.2], [96, 58, 5.5], [52, 64, 2.0], [12, 56, 7.5], [-28, 64, 2.5], [-68, 56, 6.0], [-108, 62, 1.0],
-          [-136, 54, 0.5], [-150, 38, 0.2], [-152, 16, 0.8], [-138, 2, 2.5],
-          [-118, 2, 6.0], [-78, 8, 10.5], [-38, -2, 8.0], [2, 6, 14.0], [42, -2, 17.5], [82, 6, 12.0], [118, 0, 7.0],
-          [142, -6, 3.5], [156, -20, 1.2], [158, -40, 0.5], [146, -58, 0.3],
-          [128, -62, 1.5], [92, -66, 6.0], [52, -56, 2.0], [12, -64, 8.5], [-28, -56, 3.0], [-68, -64, 10.0], [-108, -58, 4.0],
-          [-134, -66, 1.5], [-146, -82, 0.5], [-148, -104, 1.0], [-136, -118, 4.0],
-          [-118, -122, 8.0], [-78, -114, 12.0], [-38, -124, 9.0], [2, -116, 15.0], [42, -124, 19.0], [82, -116, 13.0], [120, -122, 8.0],
-          [148, -114, 4.0], [175, -96, 1.5], [195, -68, 0.5], [206, -30, 1.0], [207, 10, 3.0], [202, 50, 7.0], [194, 88, 11.0],
-          [178, 122, 15.0], [158, 146, 18.0], [130, 168, 20.0], [88, 184, 18.0], [38, 191, 14.0], [-12, 192, 10.0],
-          [-60, 187, 7.0], [-105, 178, 5.0], [-140, 166, 4.0], [-160, 150, 3.2], [-162, 132, 2.4], [-148, 118, 1.7], [-128, 114, 1.3]
-        ]
-      }
-    }
-  };
-
   // Tracé libre d'un circuit : spline de Catmull-Rom fermée passant par les points de contrôle,
   // rééchantillonnée à pas constant. Chaque point porte sa tangente et sa normale.
   function catmullRom(p0, p1, p2, p3, t) {
@@ -354,89 +161,114 @@
     // Croisement : là où la piste passe au-dessus d'elle-même, la partie basse devient
     // un tunnel (plafond posé sous le tablier du haut) et la partie haute un pont dont
     // les murs latéraux s'arrêtent à l'épaisseur du tablier.
-    const half = race.halfSpan;
-    const slab = 0.55;
-    const tunnelClear = half - 1;
-    const bridgeClear = half * 2 + 2;
-    for (let i = 0; i < count; i++) {
-      const a = pts[i];
-      let hasHigher = false, hasLower = false, roof = Infinity;
-      for (let j = 0; j < count; j++) {
-        const dij = Math.abs(j - i);
-        if (Math.min(dij, count - dij) < 40) continue;
-        const b = pts[j];
-        const dx = b.x - a.x, dz = b.z - a.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 > bridgeClear * bridgeClear) continue;
-        if (b.y - a.y > 2.5) {
-          hasHigher = true;
-          if (d2 < tunnelClear * tunnelClear && b.y < roof) roof = b.y;
-        } else if (a.y - b.y > 2.5) {
-          hasLower = true;
+    // Sans hauteur (tracé plat), il ne peut pas y avoir de croisement : on saute l'étape.
+    if (elevated) {
+      const half = race.halfSpan;
+      const slab = 0.55;
+      const tunnelClear = half - 1;
+      const bridgeClear = half * 2 + 2;
+      for (let i = 0; i < count; i++) {
+        const a = pts[i];
+        let hasHigher = false, hasLower = false, roof = Infinity;
+        for (let j = 0; j < count; j++) {
+          const dij = Math.abs(j - i);
+          if (Math.min(dij, count - dij) < 40) continue;
+          const b = pts[j];
+          const dx = b.x - a.x, dz = b.z - a.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 > bridgeClear * bridgeClear) continue;
+          if (b.y - a.y > 2.5) {
+            hasHigher = true;
+            if (d2 < tunnelClear * tunnelClear && b.y < roof) roof = b.y;
+          } else if (a.y - b.y > 2.5) {
+            hasLower = true;
+          }
         }
+        if (roof < Infinity) { a.tunnel = true; a.roofY = roof - slab; }
+        if (hasLower) a.bridge = true;
       }
-      if (roof < Infinity) { a.tunnel = true; a.roofY = roof - slab; }
-      if (hasLower) a.bridge = true;
     }
     return { halfSpan: race.halfSpan, length: length, step: step, count: count, pts: pts, elevated: elevated, heightMax: heightMax };
   }
 
   // Point du tracé le plus proche d'une position : point, distance, abscisse curviligne, tangente et normale.
   // Une hauteur de référence (yRef) évite de confondre le pont et le tunnel quand la piste se croise.
-  function nearestOnTrack(track, x, z, yRef) {
+  // hint (facultatif) donne l'indice connu précédemment : on ne cherche qu'autour de lui,
+  // avec repli sur une recherche complète si le minimum tombe au bord ou sans hint.
+  // out (facultatif) est un objet réutilisé pour éviter une allocation par appel.
+  const TRACK_HINT_WINDOW = 14;
+  function nearestOnTrack(track, x, z, yRef, hint, out) {
     const pts = track.pts;
     const n = track.count;
     const useY = typeof yRef === 'number';
+    const useHint = typeof hint === 'number' && hint >= 0 && hint < n && n > TRACK_HINT_WINDOW * 2 + 1;
     let best = Infinity, bi = 0, bt = 0, bx = 0, bz = 0;
-    for (let i = 0; i < n; i++) {
-      const a = pts[i], b = pts[(i + 1) % n];
-      const dx = b.x - a.x, dz = b.z - a.z;
-      const l2 = dx * dx + dz * dz || 1;
-      let t = ((x - a.x) * dx + (z - a.z) * dz) / l2;
-      t = t < 0 ? 0 : (t > 1 ? 1 : t);
-      const qx = a.x + dx * t, qz = a.z + dz * t;
-      const d2 = (x - qx) * (x - qx) + (z - qz) * (z - qz);
-      let score = d2;
-      if (useY) {
-        const dy = a.y + (b.y - a.y) * t - yRef;
-        score += dy * dy;
+    let edgeHit = false;
+    const passes = useHint ? 2 : 1;
+    for (let pass = 0; pass < passes; pass++) {
+      let base = 0, cnt = n;
+      if (pass === 0 && useHint) {
+        base = hint - TRACK_HINT_WINDOW;
+        cnt = TRACK_HINT_WINDOW * 2 + 1;
+      } else if (pass === 1) {
+        best = Infinity;
+        bi = 0;
+        edgeHit = false;
       }
-      if (score < best) {
-        best = score; bi = i; bt = t; bx = qx; bz = qz;
+      for (let k = 0; k < cnt; k++) {
+        let i = base + k;
+        if (i < 0) i += n; else if (i >= n) i -= n;
+        const a = pts[i], b = pts[(i + 1) % n];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const l2 = dx * dx + dz * dz || 1;
+        let t = ((x - a.x) * dx + (z - a.z) * dz) / l2;
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const qx = a.x + dx * t, qz = a.z + dz * t;
+        const d2 = (x - qx) * (x - qx) + (z - qz) * (z - qz);
+        let score = d2;
+        if (useY) {
+          const dy = a.y + (b.y - a.y) * t - yRef;
+          score += dy * dy;
+        }
+        if (score < best) {
+          best = score; bi = i; bt = t; bx = qx; bz = qz;
+          if (pass === 0 && useHint) edgeHit = (k === 0 || k === cnt - 1);
+        }
       }
+      if (pass === 0 && useHint && !edgeHit) break;
     }
     const bestDist = Math.sqrt((x - bx) * (x - bx) + (z - bz) * (z - bz));
     const a = pts[bi], b = pts[(bi + 1) % n];
     const tx = a.tx + (b.tx - a.tx) * bt, tz = a.tz + (b.tz - a.tz) * bt;
-    const tl = Math.hypot(tx, tz) || 1;
-    return {
-      x: bx, z: bz, dist: bestDist, s: (bi + bt) * track.step,
-      y: a.y + (b.y - a.y) * bt, slope: a.slope + (b.slope - a.slope) * bt,
-      tx: tx / tl, tz: tz / tl, nx: -tz / tl, nz: tx / tl
-    };
+    const tl = Math.sqrt(tx * tx + tz * tz) || 1;
+    const res = out || {};
+    res.x = bx; res.z = bz; res.dist = bestDist; res.idx = bi; res.s = (bi + bt) * track.step;
+    res.y = a.y + (b.y - a.y) * bt; res.slope = a.slope + (b.slope - a.slope) * bt;
+    res.tx = tx / tl; res.tz = tz / tl; res.nx = -tz / tl; res.nz = tx / tl;
+    return res;
   }
 
   // Point du tracé à une abscisse curviligne donnée (boucle fermée).
-  function trackPointAt(track, s) {
+  function trackPointAt(track, s, out) {
     const n = track.count;
     let u = s / track.step;
     u = ((u % n) + n) % n;
     const i = Math.floor(u), f = u - i;
     const a = track.pts[i], b = track.pts[(i + 1) % n];
     const tx0 = a.tx + (b.tx - a.tx) * f, tz0 = a.tz + (b.tz - a.tz) * f;
-    const tl = Math.hypot(tx0, tz0) || 1;
+    const tl = Math.sqrt(tx0 * tx0 + tz0 * tz0) || 1;
     const tx = tx0 / tl, tz = tz0 / tl;
-    return {
-      x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f,
-      y: a.y + (b.y - a.y) * f, slope: a.slope + (b.slope - a.slope) * f,
-      tx: tx, tz: tz, nx: -tz, nz: tx
-    };
+    const res = out || {};
+    res.x = a.x + (b.x - a.x) * f; res.z = a.z + (b.z - a.z) * f;
+    res.y = a.y + (b.y - a.y) * f; res.slope = a.slope + (b.slope - a.slope) * f;
+    res.tx = tx; res.tz = tz; res.nx = -tz; res.nz = tx;
+    return res;
   }
 
   // Portes d'un circuit : segments que les voitures coupent dans le sens imposé (angle croissant).
   // Le tracé est un cercle (rayon « radius »), un ovale (demi-axes « rx » et « rz »)
   // ou un tracé libre (« path ») : liste de points de contrôle d'une spline fermée.
-  function buildGates(arena) {
+  function buildGates(arena, trackArg) {
     const gates = [];
     const race = arena && arena.race;
     if (!race) return gates;
@@ -445,7 +277,7 @@
     const half = race.halfSpan;
     const inset = 0.55;
     if (race.path) {
-      const track = buildPathTrack(race);
+      const track = trackArg || buildPathTrack(race);
       for (let i = 0; i < race.gates; i++) {
         const idx = Math.round(i * track.count / race.gates) % track.count;
         const p = track.pts[idx];
@@ -542,6 +374,17 @@
 
   function playerInput() {
     return { throttle: 0, steer: 0, boost: false };
+  }
+
+  function deadZone(v) {
+    if (Math.abs(v) < 0.16) return 0;
+    return M.clamp((v - Math.sign(v) * 0.16) / 0.84, -1, 1);
+  }
+
+  function padButton(buttons, i) {
+    const b = buttons[i];
+    if (!b) return 0;
+    return typeof b === 'object' ? (b.value || 0) : (b ? 1 : 0);
   }
 
   function compareCars(a, b) {
@@ -682,7 +525,7 @@
           input: playerInput(),
           aiThink: 0, target: -1, stuck: 0, reverseTimer: 0, aiBoostTimer: 0, aiBoostCooldown: 1.5,
           aiRest: 0, aiWanderX: 0, aiWanderZ: 0,
-          gateNext: 0, laps: 0, gatesPassed: 0, px: 0, pz: 0,
+          gateNext: 0, laps: 0, gatesPassed: 0, trackIdx: -1,
           wrongT: 0, wrongWarned: false, laneOffset: ((i % 3) - 1) * 2.2,
           lastWallHit: -10, lastBumper: null, lastBumperTime: -10
         };
@@ -690,6 +533,7 @@
       this.player = this.cars[0];
 
       this.particles = [];
+      this.particlePool = [];
       this.lastImpact = Object.create(null);
       this.lastWrongToast = -10;
 
@@ -715,6 +559,16 @@
       this.camera = { eye: [0, 15, 29], target: [0, 1.2, 0], fov: 54, roll: 0 };
       this.camPos = [0, 15, 29];
       this.camTarget = [0, 1.2, 0];
+      // Tableaux et objets de travail réutilisés chaque image (évite les allocations).
+      this._camDesired = [0, 0, 0];
+      this._camTarget = [0, 0, 0];
+      this._scratch = { near: {}, seek: {}, pointA: {}, pointB: {} };
+      this.scene = {
+        time: 0, flag: null, camera: this.camera, cars: this.cars, player: this.player,
+        firstPerson: false, particles: this.particles, arena: 'classic', bound: WALL_LIMIT,
+        race: null, track: null, obstacles: [], gates: [], nextGate: 0
+      };
+      this._flagScene = { x: 0, y: 0, z: 0, color: [1.0, 0.82, 0.25] };
       this.camFov = 54;
       this.cameraRoll = 0;
       this.shake = 0;
@@ -723,6 +577,8 @@
       this.hudVisible = false;
       this.lbEls = [];
       this.lbLastScores = [];
+      this.lbOrder = [];
+      this.hudFlags = { urgent: false, boostActive: false, boostEmpty: false, wrong: false };
       this.lastScoreShown = -1;
       this.lastTimerShown = '';
       this.lastBoostShown = -1;
@@ -745,6 +601,7 @@
       this.hardwareCores = nav.hardwareConcurrency || 0;
       this.hardwareMemory = nav.deviceMemory || 0;
       this.detectedTier = this.detectTier();
+      this.settings = this.readStoredSettings();
       this.qualityMode = this.loadQualityMode();
       this.horizontalView = this.loadHorizontalView();
       this.simulation = this.loadSimulation();
@@ -770,16 +627,13 @@
       this.setupCarouselClones('camera');
       this.setupCarouselClones('difficulty');
       this.setupCarouselClones('mode');
+      this.trackCache = {};
+      this.gatesCache = {};
       this.arenaId = this.loadArenaId();
       this.difficulty = this.loadDifficulty();
+      this.difficultyDef = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
       this.mode = this.loadMode();
-      this.arena = ARENAS[this.arenaId];
-      this.obstacles = this.arena.obstacles;
-      this.race = this.arena.race || null;
-      this.gates = buildGates(this.arena);
-      this.track = this.race && this.race.path ? buildPathTrack(this.race) : null;
-      this.bound = this.arena.bound || WALL_LIMIT;
-      this.startRadius = this.arena.startRadius || START_RADIUS;
+      this.loadArena(this.arenaId);
       this.lastRaceLap = '';
       this.lastRaceGate = '';
       this.lastFlagOwner = '';
@@ -846,7 +700,8 @@
     updateLeaderboard(force) {
       if (!force && !this.hudVisible) return;
       const sorted = this.cars.slice().sort(compareCars);
-      const frag = document.createDocumentFragment();
+      const order = this.lbOrder;
+      let needReorder = force || order.length !== sorted.length;
       for (let i = 0; i < sorted.length; i++) {
         const car = sorted[i];
         const el = this.lbEls[car.id];
@@ -864,9 +719,17 @@
           el.li.classList.add('score-pop');
         }
         this.lbLastScores[car.id] = car.score;
-        frag.appendChild(el.li);
+        if (order[i] !== car.id) needReorder = true;
+        order[i] = car.id;
       }
-      this.dom.leaderboardList.appendChild(frag);
+      // On ne déplace les lignes que si l'ordre a changé (évite une mise en page par tick).
+      if (needReorder) {
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < sorted.length; i++) {
+          frag.appendChild(this.lbEls[sorted[i].id].li);
+        }
+        this.dom.leaderboardList.appendChild(frag);
+      }
     }
 
     showHud(visible) {
@@ -987,32 +850,39 @@
       return 'low';
     }
 
-    loadQualityMode() {
+    // Les réglages sont lus une seule fois au démarrage, puis gardés dans this.settings.
+    readStoredSettings() {
       try {
         const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
         if (raw) {
           const data = JSON.parse(raw);
-          if (data && (data.quality === 'auto' || QUALITY_PROFILES[data.quality])) return data.quality;
+          if (data && typeof data === 'object') return data;
         }
       } catch (err) { /* stockage indisponible */ }
+      return {};
+    }
+
+    loadQualityMode() {
+      const data = this.settings;
+      if (data && (data.quality === 'auto' || QUALITY_PROFILES[data.quality])) return data.quality;
       return 'auto';
     }
 
     saveQualityMode() {
+      const data = {
+        quality: this.qualityMode, arena: this.arenaId, difficulty: this.difficulty, mode: this.mode,
+        horizontalView: this.horizontalView, simulation: this.simulation,
+        dualsenseGyro: this.dualsenseGyro, dualsenseAxis: this.dualsenseGyroAxis,
+        dualsenseBias: this.dualsenseBias, camera: this.cameraMode
+      };
+      this.settings = data;
       try {
-        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify({ quality: this.qualityMode, arena: this.arenaId, difficulty: this.difficulty, mode: this.mode, horizontalView: this.horizontalView, simulation: this.simulation, dualsenseGyro: this.dualsenseGyro, dualsenseAxis: this.dualsenseGyroAxis, dualsenseBias: this.dualsenseBias, camera: this.cameraMode }));
+        global.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify(data));
       } catch (err) { /* stockage indisponible */ }
     }
 
     loadHorizontalView() {
-      try {
-        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
-        if (raw) {
-          const data = JSON.parse(raw);
-          return !!(data && data.horizontalView);
-        }
-      } catch (err) { /* stockage indisponible */ }
-      return false;
+      return !!(this.settings && this.settings.horizontalView);
     }
 
     setHorizontalView(on) {
@@ -1031,44 +901,25 @@
     }
 
     loadDualsenseGyro() {
-      try {
-        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
-        if (raw) {
-          const data = JSON.parse(raw);
-          return !!(data && data.dualsenseGyro);
-        }
-      } catch (err) { /* stockage indisponible */ }
-      return false;
+      return !!(this.settings && this.settings.dualsenseGyro);
     }
 
     loadDualsenseAxis() {
-      try {
-        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
-        if (raw) {
-          const data = JSON.parse(raw);
-          const axis = data && data.dualsenseAxis;
-          if (axis === 'roll' || axis === 'yaw' || axis === 'pitch') return axis;
-        }
-      } catch (err) { /* stockage indisponible */ }
+      const axis = this.settings && this.settings.dualsenseAxis;
+      if (axis === 'roll' || axis === 'yaw' || axis === 'pitch') return axis;
       return 'roll';
     }
 
     loadDualsenseBias() {
-      try {
-        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
-        if (raw) {
-          const data = JSON.parse(raw);
-          const b = data && data.dualsenseBias;
-          // Nouveau format : vecteur accéléromètre de référence (g), de norme proche de 1.
-          // Les anciens biais gyro (°/s, proches de zéro) sont ignorés.
-          if (b && typeof b.x === 'number' && typeof b.y === 'number' && typeof b.z === 'number' &&
-              isFinite(b.x) && isFinite(b.y) && isFinite(b.z) &&
-              Math.abs(b.x) < 5 && Math.abs(b.y) < 5 && Math.abs(b.z) < 5) {
-            const mag = Math.hypot(b.x, b.y, b.z);
-            if (mag > 0.3 && mag < 3) return { x: b.x, y: b.y, z: b.z };
-          }
-        }
-      } catch (err) { /* stockage indisponible */ }
+      const b = this.settings && this.settings.dualsenseBias;
+      // Nouveau format : vecteur accéléromètre de référence (g), de norme proche de 1.
+      // Les anciens biais gyro (°/s, proches de zéro) sont ignorés.
+      if (b && typeof b.x === 'number' && typeof b.y === 'number' && typeof b.z === 'number' &&
+          isFinite(b.x) && isFinite(b.y) && isFinite(b.z) &&
+          Math.abs(b.x) < 5 && Math.abs(b.y) < 5 && Math.abs(b.z) < 5) {
+        const mag = Math.hypot(b.x, b.y, b.z);
+        if (mag > 0.3 && mag < 3) return { x: b.x, y: b.y, z: b.z };
+      }
       return null;
     }
 
@@ -1343,14 +1194,7 @@
     }
 
     loadSimulation() {
-      try {
-        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
-        if (raw) {
-          const data = JSON.parse(raw);
-          return !!(data && data.simulation);
-        }
-      } catch (err) { /* stockage indisponible */ }
-      return false;
+      return !!(this.settings && this.settings.simulation);
     }
 
     setSimulation(on) {
@@ -1368,13 +1212,8 @@
     }
 
     loadCameraMode() {
-      try {
-        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
-        if (raw) {
-          const data = JSON.parse(raw);
-          if (data && CAMERA_MODES.indexOf(data.camera) !== -1) return data.camera;
-        }
-      } catch (err) { /* stockage indisponible */ }
+      const cam = this.settings && this.settings.camera;
+      if (CAMERA_MODES.indexOf(cam) !== -1) return cam;
       return 'pursuit';
     }
 
@@ -1405,13 +1244,8 @@
     }
 
     loadArenaId() {
-      try {
-        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
-        if (raw) {
-          const data = JSON.parse(raw);
-          if (data && ARENAS[data.arena]) return data.arena;
-        }
-      } catch (err) { /* stockage indisponible */ }
+      const id = this.settings && this.settings.arena;
+      if (id && ARENAS[id]) return id;
       return 'classic';
     }
 
@@ -1428,13 +1262,8 @@
     }
 
     loadDifficulty() {
-      try {
-        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
-        if (raw) {
-          const data = JSON.parse(raw);
-          if (data && DIFFICULTIES[data.difficulty]) return data.difficulty;
-        }
-      } catch (err) { /* stockage indisponible */ }
+      const d = this.settings && this.settings.difficulty;
+      if (d && DIFFICULTIES[d]) return d;
       return 'normal';
     }
 
@@ -1447,13 +1276,14 @@
         if (active) index = i;
       }
       this.updateCarousel('difficulty', index, 0);
-      const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+      const diff = this.difficultyDef;
       if (this.dom.difficultyNote) this.dom.difficultyNote.textContent = diff.note;
     }
 
     setDifficulty(mode) {
       if (!DIFFICULTIES[mode] || mode === this.difficulty) return;
       this.difficulty = mode;
+      this.difficultyDef = DIFFICULTIES[mode];
       this.saveQualityMode();
       this.syncDifficultyUI();
       this.audio.resume();
@@ -1462,13 +1292,8 @@
     }
 
     loadMode() {
-      try {
-        const raw = global.localStorage.getItem(QUALITY_STORAGE_KEY);
-        if (raw) {
-          const data = JSON.parse(raw);
-          if (data && MODES[data.mode]) return data.mode;
-        }
-      } catch (err) { /* stockage indisponible */ }
+      const m = this.settings && this.settings.mode;
+      if (m && MODES[m]) return m;
       return 'standard';
     }
 
@@ -1687,16 +1512,36 @@
       viewport.addEventListener('dragstart', function (e) { e.preventDefault(); });
     }
 
+    // Charge un terrain : tracé et portes sont construits une fois, puis gardés en cache.
+    loadArena(id) {
+      const arena = ARENAS[id] || ARENAS.classic;
+      this.arenaId = id;
+      this.arena = arena;
+      this.obstacles = arena.obstacles;
+      this.race = arena.race || null;
+      this.bound = arena.bound || WALL_LIMIT;
+      this.startRadius = arena.startRadius || START_RADIUS;
+      if (this.race && this.race.path) {
+        let track = this.trackCache[id];
+        if (!track) {
+          track = buildPathTrack(this.race);
+          this.trackCache[id] = track;
+        }
+        this.track = track;
+      } else {
+        this.track = null;
+      }
+      let gates = this.gatesCache[id];
+      if (!gates) {
+        gates = buildGates(arena, this.track);
+        this.gatesCache[id] = gates;
+      }
+      this.gates = gates;
+    }
+
     setArenaId(id) {
       if (!ARENAS[id] || id === this.arenaId) return;
-      this.arenaId = id;
-      this.arena = ARENAS[id];
-      this.obstacles = this.arena.obstacles;
-      this.race = this.arena.race || null;
-      this.gates = buildGates(this.arena);
-      this.track = this.race && this.race.path ? buildPathTrack(this.race) : null;
-      this.bound = this.arena.bound || WALL_LIMIT;
-      this.startRadius = this.arena.startRadius || START_RADIUS;
+      this.loadArena(id);
       this.saveQualityMode();
       this.syncArenaUI();
       this.audio.resume();
@@ -1955,6 +1800,9 @@
         e.preventDefault();
         self.showOverlay('error');
       });
+      this.canvas.addEventListener('webglcontextrestored', function () {
+        global.location.reload();
+      });
     }
 
     bindInput() {
@@ -2153,7 +2001,7 @@
       if (this.camera) this.camera.roll = 0;
     }
 
-    readPlayerInput() {
+    readPlayerInput(out) {
       const k = this.keys, t = this.touch, p = this.pad;
       const keyThrottle = ((k.up || t.up) ? 1 : 0) - ((k.down || t.down) ? 1 : 0);
       const keySteer = ((k.left || t.left) ? 1 : 0) - ((k.right || t.right) ? 1 : 0);
@@ -2161,11 +2009,11 @@
       const gyroSteer = dsSteer !== 0 ? dsSteer : (this.gyro && this.gyro.listening ? this.gyro.steer : 0);
       // Sur mobile, le bouton Turbo fait aussi accélérer.
       const touchThrottle = t.boost ? 1 : (keyThrottle !== 0 ? keyThrottle : M.clamp(p.gas - p.brake, -1, 1));
-      return {
-        throttle: touchThrottle,
-        steer: keySteer !== 0 ? keySteer : (p.steer !== 0 ? p.steer : gyroSteer),
-        boost: !!(k.boost || t.boost || p.boost)
-      };
+      const res = out || this.player.input;
+      res.throttle = touchThrottle;
+      res.steer = keySteer !== 0 ? keySteer : (p.steer !== 0 ? p.steer : gyroSteer);
+      res.boost = !!(k.boost || t.boost || p.boost);
+      return res;
     }
 
     /* ---------------- Gyroscope ---------------- */
@@ -2322,11 +2170,6 @@
       }
       this.padConnected = true;
 
-      const dead = function (v) {
-        if (Math.abs(v) < 0.16) return 0;
-        return M.clamp((v - Math.sign(v) * 0.16) / 0.84, -1, 1);
-      };
-
       let steer = 0;
       let gas = 0;
       let brake = 0;
@@ -2336,37 +2179,32 @@
       if (active) {
         const buttons = active.buttons || [];
         const axes = active.axes || [];
-        const btn = function (i) {
-          const b = buttons[i];
-          if (!b) return 0;
-          return typeof b === 'object' ? (b.value || 0) : (b ? 1 : 0);
-        };
         // Stick gauche : X pour tourner (gauche = négatif), Y pour avancer / reculer (haut = négatif).
-        const sx = dead(axes[0] || 0);
-        const sy = dead(axes[1] || 0);
+        const sx = deadZone(axes[0] || 0);
+        const sy = deadZone(axes[1] || 0);
         steer = -sx;
-        if (btn(14) > 0.5) steer = 1;
-        else if (btn(15) > 0.5) steer = -1;
+        if (padButton(buttons, 14) > 0.5) steer = 1;
+        else if (padButton(buttons, 15) > 0.5) steer = -1;
         // Gâchette droite (7), A (0) ou croix haut (12) pour accélérer.
         // Gâchette gauche (6), B (1) ou croix bas (13) pour freiner / reculer.
-        gas = Math.max(btn(7), btn(0));
-        brake = Math.max(btn(6), btn(1));
+        gas = Math.max(padButton(buttons, 7), padButton(buttons, 0));
+        brake = Math.max(padButton(buttons, 6), padButton(buttons, 1));
         if (sy < 0) gas = Math.max(gas, -sy);
         else if (sy > 0) brake = Math.max(brake, sy);
-        if (btn(12) > 0.5) gas = 1;
-        if (btn(13) > 0.5) brake = 1;
+        if (padButton(buttons, 12) > 0.5) gas = 1;
+        if (padButton(buttons, 13) > 0.5) brake = 1;
         // Turbo : gâchette droite haute RB (5) ou X / carré (2).
-        boost = btn(5) > 0.5 || btn(2) > 0.5;
+        boost = padButton(buttons, 5) > 0.5 || padButton(buttons, 2) > 0.5;
         // Bouton Start (9) : démarrer, mettre en pause ou reprendre.
-        startDown = btn(9) > 0.5;
+        startDown = padButton(buttons, 9) > 0.5;
       } else {
         const b = dsState.buttons || {};
         const left = (dsState.sticks && dsState.sticks.left) || { x: 0, y: 0 };
         const tr = dsState.triggers || {};
         const r2 = tr.right && typeof tr.right.value === 'number' ? tr.right.value : 0;
         const l2 = tr.left && typeof tr.left.value === 'number' ? tr.left.value : 0;
-        const sx = dead(left.x || 0);
-        const sy = dead(-(left.y || 0)); // API Gamepad : Y vers le bas.
+        const sx = deadZone(left.x || 0);
+        const sy = deadZone(-(left.y || 0)); // API Gamepad : Y vers le bas.
         steer = -sx;
         if (b.left) steer = 1;
         else if (b.right) steer = -1;
@@ -2411,7 +2249,7 @@
           const lane = col === 0 ? -1.7 : 1.7;
           if (this.track) {
             // Tracé libre : on recule le long du tracé depuis la ligne de départ.
-            const q = trackPointAt(this.track, this.track.length - (3.4 + row * 3.5));
+            const q = trackPointAt(this.track, this.track.length - (3.4 + row * 3.5), this._scratch.pointA);
             car.x = q.x + q.nx * lane;
             car.z = q.z + q.nz * lane;
             car.y = q.y || 0;
@@ -2442,6 +2280,7 @@
         car.gateNext = 0;
         car.laps = 0;
         car.gatesPassed = 0;
+        car.trackIdx = -1;
         car.wrongT = 0;
         car.wrongWarned = false;
         car.vx = 0;
@@ -2475,7 +2314,7 @@
 
       this.matchTime = this.matchDuration();
       this.resetFlag();
-      this.aiLevel = (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).base;
+      this.aiLevel = this.difficultyDef.base;
       // Recentrage du gyroscope DualSense : la position actuelle devient le point neutre.
       // Un calibrage utilisateur enregistré est conservé.
       if (this.dualsense && this.dualsense.api && this.dualsense.connected) {
@@ -2490,6 +2329,7 @@
       this.countdownShown = '';
       this.shake = 0;
       this.snapCamera = false;
+      for (let i = 0; i < this.particles.length; i++) this.particlePool.push(this.particles[i]);
       this.particles.length = 0;
       this.lastImpact = Object.create(null);
       this.lastWrongToast = -10;
@@ -2509,12 +2349,16 @@
       if (this.dom.speedValue) this.dom.speedValue.textContent = '0';
       if (this.dom.fpsValue) this.dom.fpsValue.textContent = '60';
       this.dom.scoreValue.textContent = '0';
-      const startTime = this.matchDuration();
+      const startTime = this.matchTime;
       this.dom.timerValue.textContent = Math.floor(startTime / 60) + ':' + String(startTime % 60).padStart(2, '0');
       this.dom.timerPanel.classList.remove('urgent');
       this.dom.scorePanel.classList.remove('bump');
       this.dom.boostFill.style.width = '55%';
       this.dom.boostPanel.classList.remove('active', 'empty');
+      this.hudFlags.urgent = false;
+      this.hudFlags.boostActive = false;
+      this.hudFlags.boostEmpty = false;
+      this.hudFlags.wrong = false;
       this.lastRaceLap = '';
       this.lastRaceGate = '';
       if (this.dom.statsHud) {
@@ -2561,9 +2405,8 @@
     }
 
     updateCountdown(dt) {
-      const input = this.readPlayerInput();
-      this.player.input = input;
-      this.audio.setEngine(Math.abs(input.throttle) * 4, input.throttle, false, true);
+      const input = this.player.input;
+      this.readPlayerInput(input);
 
       this.countdown -= dt;
       if (this.countdown > 0) {
@@ -2759,6 +2602,12 @@
       if (!(dt > 0)) dt = 0;
       if (dt > 0.1) dt = 0.1;
 
+      // Onglet caché : on ne simule ni ne rend rien, on attend simplement l'image suivante.
+      if (document.hidden) {
+        global.requestAnimationFrame(this.frame);
+        return;
+      }
+
       this.time += dt;
       this.trackPerformance(dt);
       this.pollGamepad();
@@ -2788,32 +2637,45 @@
         this.updateCameraRoll(dt);
       }
 
+      // Audio du moteur : une seule mise à jour par image, après tous les sous-pas.
+      if (this.state === 'playing' || this.state === 'countdown') {
+        const pi = this.player.input;
+        this.audio.setEngine(Math.sqrt(this.player.vx * this.player.vx + this.player.vz * this.player.vz), pi.throttle, this.player.boosting, true);
+      }
+
       this.updateHud();
       this.updateMenuIdle();
 
-      let flagScene = null;
-      if (this.flag && this.flag.active && this.state !== 'menu') {
-        const holder = this.flag.holder;
-        if (holder) flagScene = { x: holder.x, y: (holder.y || 0) + 1.05, z: holder.z, color: holder.color };
-        else flagScene = { x: this.flag.x, y: this.flag.y || 0, z: this.flag.z, color: [1.0, 0.82, 0.25] };
+      // Menu masqué pour inactivité : la scène 3D n'est pas redessinée.
+      if (!(this.state === 'menu' && this.menuIdle)) {
+        const scene = this.scene;
+        let flagScene = null;
+        if (this.flag && this.flag.active && this.state !== 'menu') {
+          const holder = this.flag.holder;
+          const fs = this._flagScene;
+          if (holder) {
+            fs.x = holder.x; fs.y = (holder.y || 0) + 1.05; fs.z = holder.z; fs.color = holder.color;
+          } else {
+            fs.x = this.flag.x; fs.y = this.flag.y || 0; fs.z = this.flag.z;
+          }
+          flagScene = fs;
+        }
+        scene.time = this.time;
+        scene.flag = flagScene;
+        scene.camera = this.camera;
+        scene.cars = this.cars;
+        scene.player = this.player;
+        scene.firstPerson = this.cameraMode === 'onboard' && this.state !== 'menu' && this.state !== 'ended';
+        scene.particles = this.particles;
+        scene.arena = this.arenaId;
+        scene.bound = this.bound;
+        scene.race = this.race;
+        scene.track = this.track;
+        scene.obstacles = this.obstacles;
+        scene.gates = this.gates;
+        scene.nextGate = this.player.gateNext;
+        this.renderer.render(scene);
       }
-      this.renderer.render({
-        time: this.time,
-        flag: flagScene,
-        camera: this.camera,
-        cars: this.cars,
-        player: this.player,
-        firstPerson: this.cameraMode === 'onboard' && this.state !== 'menu' && this.state !== 'ended',
-        particles: this.particles,
-        arena: this.arenaId,
-        bound: this.bound,
-        race: this.race,
-        track: this.track,
-        floorMode: this.arenaId === 'classic' ? 1 : (this.race ? (this.track ? 4 : 3) : 2),
-        obstacles: this.obstacles,
-        gates: this.gates,
-        nextGate: this.player.gateNext
-      });
 
       global.requestAnimationFrame(this.frame);
     }
@@ -2827,8 +2689,7 @@
         if (this.goFlash <= 0) this.hideCountdown();
       }
 
-      const pInput = this.readPlayerInput();
-      this.player.input = pInput;
+      this.readPlayerInput(this.player.input);
       this.updateAIDifficulty(dt);
 
       for (let i = 0; i < this.cars.length; i++) {
@@ -2846,7 +2707,6 @@
       }
       if (this.flag.active) this.updateFlag(dt);
       this.emitBoostParticles(dt);
-      this.audio.setEngine(Math.hypot(this.player.vx, this.player.vz), pInput.throttle, this.player.boosting, true);
 
       if (this.hintTime > 0) {
         this.hintTime -= dt;
@@ -2872,6 +2732,7 @@
       const flag = this.flag;
       flag.active = this.mode === 'flag';
       flag.holder = null;
+      flag.trackIdx = -1;
       flag.holdTime = 0;
       flag.winner = null;
       flag.x = 0;
@@ -2883,13 +2744,14 @@
     // Place le drapeau à un emplacement aléatoire accessible aux voitures.
     placeFlag() {
       const flag = this.flag;
+      flag.trackIdx = -1;
       if (this.track) {
         // Circuit sur tracé : le drapeau se pose sur la piste, loin de la ligne de départ.
         const L = this.track.length;
         const s = L * (0.15 + Math.random() * 0.7);
         const maxLane = Math.max(1.4, this.track.halfSpan - 3.2);
         const lane = (Math.random() * 2 - 1) * maxLane;
-        const q = trackPointAt(this.track, s);
+        const q = trackPointAt(this.track, s, this._scratch.pointA);
         flag.x = q.x + q.nx * lane;
         flag.z = q.z + q.nz * lane;
         flag.y = q.y || 0;
@@ -3014,6 +2876,89 @@
       car.aiWanderZ = 0;
     }
 
+    // Évite la paroi de l'arène : dévie la direction vers le centre près du bord.
+    steerAwayFromWall(car, dx, dz, dist, desired) {
+      const r = Math.sqrt(car.x * car.x + car.z * car.z) || 0.001;
+      const wallZone = this.bound - 3.6;
+      if (r <= wallZone) return desired;
+      const proximity = M.clamp((r - wallZone) / 3.6, 0, 1);
+      const outward = (dx * car.x + dz * car.z) / (dist * r);
+      const weight = proximity * Math.max(0.25, outward) * 1.8;
+      const toCenter = Math.atan2(-car.x, -car.z);
+      const vx = dx / dist * (1 - weight) + Math.sin(toCenter) * weight;
+      const vz = dz / dist * (1 - weight) + Math.cos(toCenter) * weight;
+      return Math.atan2(vx, vz);
+    }
+
+    // Évite les obstacles : dévie la direction vers le côté libre.
+    steerAroundObstacles(car, desired) {
+      const obstacles = this.obstacles;
+      if (!obstacles.length) return desired;
+      const dvx = Math.sin(desired), dvz = Math.cos(desired);
+      const speedNow = Math.sqrt(car.vx * car.vx + car.vz * car.vz);
+      let ax = 0, az = 0;
+      for (let i = 0; i < obstacles.length; i++) {
+        const ob = obstacles[i];
+        const cr = ob.shape === 'box' ? Math.sqrt(ob.hw * ob.hw + ob.hd * ob.hd) : ob.r;
+        const toX = ob.x - car.x, toZ = ob.z - car.z;
+        const od = Math.sqrt(toX * toX + toZ * toZ) || 0.001;
+        const clear = cr + CAR_RADIUS + 1.1;
+        const reach = clear + 3.4 + speedNow * 0.3;
+        if (od > reach) continue;
+        const ux = toX / od, uz = toZ / od;
+        const facing = ux * dvx + uz * dvz;
+        if (facing < -0.15) continue;
+        const near = M.clamp((reach - od) / (reach - clear), 0, 1);
+        const weight = near * (0.35 + facing);
+        if (weight <= 0) continue;
+        let cross = dvx * uz - dvz * ux;
+        if (Math.abs(cross) < 0.08) cross += (car.id % 2 ? 0.08 : -0.08);
+        const side = cross > 0 ? -1 : 1;
+        ax += side * -dvz * weight * 1.9;
+        az += side * dvx * weight * 1.9;
+      }
+      return (ax !== 0 || az !== 0) ? Math.atan2(dvx + ax, dvz + az) : desired;
+    }
+
+    // Blocage : déclenche une marche arrière brève. Renvoie true si l'IA recule.
+    recoverAI(car, diff, absDiff, speed, dt, angleLimit, stuckLimit, reverseTime) {
+      if (absDiff > angleLimit && speed < 1.4) car.stuck += dt;
+      else car.stuck = Math.max(0, car.stuck - dt * 2.2);
+      if (car.stuck > stuckLimit) {
+        car.reverseTimer = reverseTime;
+        car.stuck = 0;
+        car.aiThink = Math.min(car.aiThink, 0.8);
+      }
+      if (car.reverseTimer > 0) {
+        car.reverseTimer -= dt;
+        return true;
+      }
+      return false;
+    }
+
+    // Boost de l'IA : renvoie true si elle doit booster à ce pas.
+    decideAIBoost(car, dt, absDiff, allow) {
+      if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
+      if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
+      let boost = car.aiBoostTimer > 0 && car.boost > 0.015;
+      const aggro = car.aggression * this.difficultyDef.aggro * (0.85 + 0.15 * this.aiLevel);
+      if (!boost && allow && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 && absDiff < 0.3 && car.boost > 0.55) {
+        car.aiBoostTimer = 0.4 + Math.random() * 0.3;
+        car.aiBoostCooldown = Math.max(1.6, 2.4 + Math.random() * 1.8 - (aggro - 1) * 1.4);
+        boost = true;
+      }
+      return boost;
+    }
+
+    // Niveau facile : sur un circuit, limite le gaz pour qu'un adversaire ne prenne pas trop d'avance.
+    stalkLimit(car) {
+      const diff = this.difficultyDef;
+      if (!diff.stalk || !this.race) return 1;
+      const lead = this.raceProgress(car) - this.raceProgress(this.player);
+      if (lead <= diff.maxLead - 0.2) return 1;
+      return M.clamp(1 - (lead - diff.maxLead + 0.2) * 2.2, 0.22, 1);
+    }
+
     // IA en mode drapeau sur une arène ou un anneau : poursuivre le drapeau, ou fuir avec.
     updateFlagAI(car, dt) {
       car.aiThink -= dt;
@@ -3035,50 +2980,11 @@
       }
 
       let dx = tx - car.x, dz = tz - car.z;
-      const dist = Math.hypot(dx, dz) || 1;
+      const dist = Math.sqrt(dx * dx + dz * dz) || 1;
       let desired = Math.atan2(dx, dz);
-
-      // Éviter de rester coincé contre la paroi.
-      const r = Math.hypot(car.x, car.z) || 0.001;
-      const wallZone = this.bound - 3.6;
-      if (r > wallZone) {
-        const proximity = M.clamp((r - wallZone) / 3.6, 0, 1);
-        const outward = (dx * car.x + dz * car.z) / (dist * r);
-        const weight = proximity * Math.max(0.25, outward) * 1.8;
-        const toCenter = Math.atan2(-car.x, -car.z);
-        const vx = dx / dist * (1 - weight) + Math.sin(toCenter) * weight;
-        const vz = dz / dist * (1 - weight) + Math.cos(toCenter) * weight;
-        desired = Math.atan2(vx, vz);
-      }
-
-      // Éviter les obstacles : on dévie vers le côté libre.
-      const obstacles = this.obstacles;
-      if (obstacles.length) {
-        const dvx = Math.sin(desired), dvz = Math.cos(desired);
-        const speedNow = Math.hypot(car.vx, car.vz);
-        let ax = 0, az = 0;
-        for (let i = 0; i < obstacles.length; i++) {
-          const ob = obstacles[i];
-          const cr = ob.shape === 'box' ? Math.hypot(ob.hw, ob.hd) : ob.r;
-          const toX = ob.x - car.x, toZ = ob.z - car.z;
-          const od = Math.hypot(toX, toZ) || 0.001;
-          const clear = cr + CAR_RADIUS + 1.1;
-          const reach = clear + 3.4 + speedNow * 0.3;
-          if (od > reach) continue;
-          const ux = toX / od, uz = toZ / od;
-          const facing = ux * dvx + uz * dvz;
-          if (facing < -0.15) continue;
-          const near = M.clamp((reach - od) / (reach - clear), 0, 1);
-          const weight = near * (0.35 + facing);
-          if (weight <= 0) continue;
-          let cross = dvx * uz - dvz * ux;
-          if (Math.abs(cross) < 0.08) cross += (car.id % 2 ? 0.08 : -0.08);
-          const side = cross > 0 ? -1 : 1;
-          ax += side * -dvz * weight * 1.9;
-          az += side * dvx * weight * 1.9;
-        }
-        if (ax !== 0 || az !== 0) desired = Math.atan2(dvx + ax, dvz + az);
-      }
+      const r = Math.sqrt(car.x * car.x + car.z * car.z) || 0.001;
+      desired = this.steerAwayFromWall(car, dx, dz, dist, desired);
+      desired = this.steerAroundObstacles(car, desired);
 
       const diff = M.wrapAngle(desired - car.angle);
       const absDiff = Math.abs(diff);
@@ -3089,28 +2995,13 @@
       else if (absDiff > 1.15) throttle = 0.65;
 
       // Détection de blocage : marche arrière brève.
-      const speed = Math.hypot(car.vx, car.vz);
-      if (absDiff > 1.2 && speed < 1.4) car.stuck += dt;
-      else car.stuck = Math.max(0, car.stuck - dt * 2.2);
-      if (car.stuck > 1.0) {
-        car.reverseTimer = 0.65;
-        car.stuck = 0;
-      }
-      if (car.reverseTimer > 0) {
-        car.reverseTimer -= dt;
+      const speed = Math.sqrt(car.vx * car.vx + car.vz * car.vz);
+      if (this.recoverAI(car, diff, absDiff, speed, dt, 1.2, 1.0, 0.65)) {
         throttle = -1;
         steer = -Math.sign(diff || 1);
       }
-
-      if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
-      if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
-      let boost = car.aiBoostTimer > 0 && car.boost > 0.015;
-      if (!boost && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 && absDiff < 0.3 &&
-          dist > 4.5 && dist < 20 && car.boost > 0.5 && r < this.bound - 1.5) {
-        car.aiBoostTimer = 0.5 + Math.random() * 0.4;
-        car.aiBoostCooldown = 2.2 + Math.random() * 2.0;
-        boost = true;
-      }
+      const boost = this.decideAIBoost(car, dt, absDiff,
+        dist > 4.5 && dist < 20 && car.boost > 0.5 && r < this.bound - 1.5);
 
       car.input.throttle = throttle;
       car.input.steer = steer;
@@ -3132,7 +3023,7 @@
       const player = this.player;
       const gap = player.score - avg;
       const scale = Math.max(avg, player.score, 60);
-      const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+      const diff = this.difficultyDef;
       const target = M.clamp(diff.base + (gap / scale) * diff.span, diff.min, diff.max);
       this.aiLevel += (target - this.aiLevel) * (1 - Math.exp(-0.35 * dt));
     }
@@ -3309,50 +3200,11 @@
       }
 
       let dx = tx - car.x, dz = tz - car.z;
-      const dist = Math.hypot(dx, dz) || 1;
+      const dist = Math.sqrt(dx * dx + dz * dz) || 1;
       let desired = Math.atan2(dx, dz);
-
-      // Éviter de rester coincé contre la paroi.
-      const r = Math.hypot(car.x, car.z) || 0.001;
-      const wallZone = this.bound - 3.6;
-      if (r > wallZone) {
-        const proximity = M.clamp((r - wallZone) / 3.6, 0, 1);
-        const outward = (dx * car.x + dz * car.z) / (dist * r);
-        const weight = proximity * Math.max(0.25, outward) * 1.8;
-        const toCenter = Math.atan2(-car.x, -car.z);
-        const vx = dx / dist * (1 - weight) + Math.sin(toCenter) * weight;
-        const vz = dz / dist * (1 - weight) + Math.cos(toCenter) * weight;
-        desired = Math.atan2(vx, vz);
-      }
-
-      // Éviter les obstacles : on dévie vers le côté libre.
-      const obstacles = this.obstacles;
-      if (obstacles.length) {
-        const dvx = Math.sin(desired), dvz = Math.cos(desired);
-        const speedNow = Math.hypot(car.vx, car.vz);
-        let ax = 0, az = 0;
-        for (let i = 0; i < obstacles.length; i++) {
-          const ob = obstacles[i];
-          const cr = ob.shape === 'box' ? Math.hypot(ob.hw, ob.hd) : ob.r;
-          const toX = ob.x - car.x, toZ = ob.z - car.z;
-          const od = Math.hypot(toX, toZ) || 0.001;
-          const clear = cr + CAR_RADIUS + 1.1;
-          const reach = clear + 3.4 + speedNow * 0.3;
-          if (od > reach) continue;
-          const ux = toX / od, uz = toZ / od;
-          const facing = ux * dvx + uz * dvz;
-          if (facing < -0.15) continue;
-          const near = M.clamp((reach - od) / (reach - clear), 0, 1);
-          const weight = near * (0.35 + facing);
-          if (weight <= 0) continue;
-          let cross = dvx * uz - dvz * ux;
-          if (Math.abs(cross) < 0.08) cross += (car.id % 2 ? 0.08 : -0.08);
-          const side = cross > 0 ? -1 : 1;
-          ax += side * -dvz * weight * 1.9;
-          az += side * dvx * weight * 1.9;
-        }
-        if (ax !== 0 || az !== 0) desired = Math.atan2(dvx + ax, dvz + az);
-      }
+      const r = Math.sqrt(car.x * car.x + car.z * car.z) || 0.001;
+      desired = this.steerAwayFromWall(car, dx, dz, dist, desired);
+      desired = this.steerAroundObstacles(car, desired);
 
       const diff = M.wrapAngle(desired - car.angle);
       const absDiff = Math.abs(diff);
@@ -3365,43 +3217,18 @@
       else if (absDiff > 1.15) throttle = resting ? 0.45 : 0.65;
 
       // Détection de blocage : marche arrière brève.
-      const speed = Math.hypot(car.vx, car.vz);
-      if (absDiff > 1.2 && speed < 1.4) car.stuck += dt;
-      else car.stuck = Math.max(0, car.stuck - dt * 2.2);
-
-      if (car.stuck > 1.0) {
-        car.reverseTimer = 0.65;
-        car.stuck = 0;
-        car.aiThink = Math.min(car.aiThink, 0.8);
-      }
-
-      if (car.reverseTimer > 0) {
-        car.reverseTimer -= dt;
+      const speed = Math.sqrt(car.vx * car.vx + car.vz * car.vz);
+      if (this.recoverAI(car, diff, absDiff, speed, dt, 1.2, 1.0, 0.65)) {
         throttle = -1;
         steer = -Math.sign(diff || 1);
       }
+      let boost = !resting && this.decideAIBoost(car, dt, absDiff,
+        !resting && dist > 4.5 && dist < 17 && car.boost > 0.6 && r < this.bound - 1.5);
 
-      if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
-      if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
-
-      const aggro = car.aggression * (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).aggro * (0.85 + 0.15 * this.aiLevel);
-      let boost = !resting && car.aiBoostTimer > 0 && car.boost > 0.015;
-      if (!boost && !resting && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 &&
-          absDiff < 0.3 && dist > 4.5 && dist < 17 && car.boost > 0.6 && r < this.bound - 1.5) {
-        car.aiBoostTimer = 0.45 + Math.random() * 0.35 * aggro;
-        car.aiBoostCooldown = Math.max(1.9, 2.7 + Math.random() * 2.3 - (aggro - 1) * 1.5);
-        boost = true;
-      }
-
-      // Niveau facile : sur un circuit, lever le pied dès qu'un adversaire prend trop d'avance,
-      // pour que le joueur puisse toujours le rattraper.
-      const diffCtl = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
-      if (diffCtl.stalk && this.race) {
-        const lead = this.raceProgress(car) - this.raceProgress(this.player);
-        if (lead > diffCtl.maxLead - 0.2) {
-          throttle = Math.min(throttle, M.clamp(1 - (lead - diffCtl.maxLead + 0.2) * 2.2, 0.22, 1));
-          boost = false;
-        }
+      const stalk = this.stalkLimit(car);
+      if (stalk < 1) {
+        throttle = Math.min(throttle, stalk);
+        boost = false;
       }
       car.input.throttle = throttle;
       car.input.steer = steer;
@@ -3444,7 +3271,7 @@
         const gd = Math.hypot(gx, gz) || 1;
         const align = rd > 0.01 ? (rdx * gx + rdz * gz) / (rd * gd) : 0;
         if (rd < 6.5 && align > 0.55) {
-          const w = 0.42 * (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).aggro * (1 - rd / 6.5);
+          const w = 0.42 * this.difficultyDef.aggro * (1 - rd / 6.5);
           tx += rdx * w;
           tz += rdz * w;
         }
@@ -3460,38 +3287,17 @@
       else if (absDiff > 1.0) throttle = 0.62;
 
       // Détection de blocage : marche arrière brève.
-      const speed = Math.hypot(car.vx, car.vz);
-      if (absDiff > 1.1 && speed < 1.4) car.stuck += dt;
-      else car.stuck = Math.max(0, car.stuck - dt * 2.2);
-      if (car.stuck > 0.9) {
-        car.reverseTimer = 0.6;
-        car.stuck = 0;
-      }
-      if (car.reverseTimer > 0) {
-        car.reverseTimer -= dt;
+      const speed = Math.sqrt(car.vx * car.vx + car.vz * car.vz);
+      if (this.recoverAI(car, diff, absDiff, speed, dt, 1.1, 0.9, 0.6)) {
         throttle = -1;
         steer = -Math.sign(diff || 1);
       }
+      let boost = this.decideAIBoost(car, dt, absDiff, absDiff < 0.22 && car.boost > 0.55);
 
-      if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
-      if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
-      let boost = car.aiBoostTimer > 0 && car.boost > 0.015;
-      const aggro = car.aggression * (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).aggro * (0.85 + 0.15 * this.aiLevel);
-      if (!boost && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 && absDiff < 0.22 && car.boost > 0.55) {
-        car.aiBoostTimer = 0.4 + Math.random() * 0.3;
-        car.aiBoostCooldown = Math.max(1.6, 2.4 + Math.random() * 1.8 - (aggro - 1) * 1.4);
-        boost = true;
-      }
-
-      // Niveau facile : sur un circuit, lever le pied dès qu'un adversaire prend trop d'avance,
-      // pour que le joueur puisse toujours le rattraper.
-      const diffCtl = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
-      if (diffCtl.stalk && this.race) {
-        const lead = this.raceProgress(car) - this.raceProgress(this.player);
-        if (lead > diffCtl.maxLead - 0.2) {
-          throttle = Math.min(throttle, M.clamp(1 - (lead - diffCtl.maxLead + 0.2) * 2.2, 0.22, 1));
-          boost = false;
-        }
+      const stalk = this.stalkLimit(car);
+      if (stalk < 1) {
+        throttle = Math.min(throttle, stalk);
+        boost = false;
       }
       car.input.throttle = throttle;
       car.input.steer = steer;
@@ -3506,17 +3312,19 @@
       }
 
       const track = this.track;
-      const near = nearestOnTrack(track, car.x, car.z, car.y);
-      const speed = Math.hypot(car.vx, car.vz);
+      const scratch = this._scratch;
+      const near = nearestOnTrack(track, car.x, car.z, car.y, car.trackIdx, scratch.near);
+      car.trackIdx = near.idx;
+      const speed = Math.sqrt(car.vx * car.vx + car.vz * car.vz);
 
       // Virage prévu : visée plus courte et pied levé dans les virages serrés.
-      const probe = trackPointAt(track, near.s + 7);
+      const probe = trackPointAt(track, near.s + 7, scratch.pointA);
       const bend = 1 - (near.tx * probe.tx + near.tz * probe.tz);
       const look = M.clamp(5.4 + speed * 0.34 - bend * 3.4, 4.0, 11.0);
       const laneMax = Math.max(1.4, track.halfSpan - 3.4);
       const lane = M.clamp(car.laneOffset, -laneMax, laneMax);
       // Point visé devant la voiture, toujours dans le sens du tracé : jamais de demi-tour.
-      const q = trackPointAt(track, near.s + look);
+      const q = trackPointAt(track, near.s + look, scratch.pointB);
       let tx = q.x + q.nx * lane;
       let tz = q.z + q.nz * lane;
 
@@ -3524,7 +3332,8 @@
       if (this.flag.active) {
         const seek = this.flagSeekTarget(car);
         if (seek) {
-          const tNear = nearestOnTrack(track, seek.x, seek.z, seek.y || 0);
+          const tNear = nearestOnTrack(track, seek.x, seek.z, seek.y || 0, seek.trackIdx, scratch.seek);
+          seek.trackIdx = tNear.idx;
           const L = track.length;
           const fwd = ((tNear.s - near.s) % L + L) % L;
           const bwd = L - fwd;
@@ -3532,7 +3341,7 @@
             tx = seek.x + tNear.nx * lane * 0.35;
             tz = seek.z + tNear.nz * lane * 0.35;
           } else if (bwd < fwd) {
-            const qb = trackPointAt(track, near.s - look);
+            const qb = trackPointAt(track, near.s - look, scratch.pointA);
             tx = qb.x + qb.nx * lane;
             tz = qb.z + qb.nz * lane;
           }
@@ -3548,7 +3357,7 @@
         const gd = Math.hypot(gx, gz) || 1;
         const align = rd > 0.01 ? (rdx * gx + rdz * gz) / (rd * gd) : 0;
         if (rd < 6.5 && align > 0.55) {
-          const w = 0.42 * (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).aggro * (1 - rd / 6.5);
+          const w = 0.42 * this.difficultyDef.aggro * (1 - rd / 6.5);
           tx += rdx * w;
           tz += rdz * w;
         }
@@ -3566,37 +3375,16 @@
       else if (bend > 0.38) throttle = Math.min(throttle, 0.8);
 
       // Détection de blocage : marche arrière brève.
-      if (absDiff > 1.1 && speed < 1.4) car.stuck += dt;
-      else car.stuck = Math.max(0, car.stuck - dt * 2.2);
-      if (car.stuck > 0.9) {
-        car.reverseTimer = 0.6;
-        car.stuck = 0;
-      }
-      if (car.reverseTimer > 0) {
-        car.reverseTimer -= dt;
+      if (this.recoverAI(car, diff, absDiff, speed, dt, 1.1, 0.9, 0.6)) {
         throttle = -1;
         steer = -Math.sign(diff || 1);
       }
+      let boost = this.decideAIBoost(car, dt, absDiff, absDiff < 0.2 && bend < 0.25 && car.boost > 0.55);
 
-      if (car.aiBoostCooldown > 0) car.aiBoostCooldown -= dt;
-      if (car.aiBoostTimer > 0) car.aiBoostTimer -= dt;
-      let boost = car.aiBoostTimer > 0 && car.boost > 0.015;
-      const aggro = car.aggression * (DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal).aggro * (0.85 + 0.15 * this.aiLevel);
-      if (!boost && car.aiBoostCooldown <= 0 && car.reverseTimer <= 0 && absDiff < 0.2 && bend < 0.25 && car.boost > 0.55) {
-        car.aiBoostTimer = 0.4 + Math.random() * 0.3;
-        car.aiBoostCooldown = Math.max(1.6, 2.4 + Math.random() * 1.8 - (aggro - 1) * 1.4);
-        boost = true;
-      }
-
-      // Niveau facile : sur un circuit, lever le pied dès qu'un adversaire prend trop d'avance,
-      // pour que le joueur puisse toujours le rattraper.
-      const diffCtl = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
-      if (diffCtl.stalk && this.race) {
-        const lead = this.raceProgress(car) - this.raceProgress(this.player);
-        if (lead > diffCtl.maxLead - 0.2) {
-          throttle = Math.min(throttle, M.clamp(1 - (lead - diffCtl.maxLead + 0.2) * 2.2, 0.22, 1));
-          boost = false;
-        }
+      const stalk = this.stalkLimit(car);
+      if (stalk < 1) {
+        throttle = Math.min(throttle, stalk);
+        boost = false;
       }
       car.input.throttle = throttle;
       car.input.steer = steer;
@@ -3648,7 +3436,7 @@
       const race = this.race;
       const count = this.gates.length;
       // Niveau facile : sur un circuit, un adversaire peut être devant mais garde au plus une porte d'avance.
-      const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+      const diff = this.difficultyDef;
       if (diff.stalk && race && !car.isPlayer && car.gatesPassed - this.player.gatesPassed >= Math.ceil(diff.maxLead)) {
         car.gateNext = (gate.index + 1) % count;
         return;
@@ -3685,7 +3473,8 @@
       const speed = Math.hypot(p.vx, p.vz);
       let tx, tz;
       if (this.track) {
-        const near = nearestOnTrack(this.track, p.x, p.z, p.y);
+        const near = nearestOnTrack(this.track, p.x, p.z, p.y, p.trackIdx, this._scratch.near);
+        p.trackIdx = near.idx;
         tx = near.tx;
         tz = near.tz;
       } else {
@@ -3843,8 +3632,6 @@
         this.spawnSparks(mx, 0.82, mz, 16, 0.7, attacker.color);
         if (attacker.isPlayer) {
           this.showToast('DRAPEAU VOLÉ ! GARDEZ-LE ' + FLAG_HOLD_TIME + ' S', 'gold');
-        } else if (victim.isPlayer) {
-          this.showToast(attacker.name + ' PREND LE DRAPEAU', 'bad');
         } else {
           this.showToast(attacker.name + ' PREND LE DRAPEAU', 'bad');
         }
@@ -3924,7 +3711,8 @@
     // Tracé de karting : les bordures de piste (à halfSpan du centre) retiennent les voitures.
     clampTrack(car, now) {
       const track = this.track;
-      const near = nearestOnTrack(track, car.x, car.z, car.y);
+      const near = nearestOnTrack(track, car.x, car.z, car.y, car.trackIdx, this._scratch.near);
+      car.trackIdx = near.idx;
       car.y = near.y;
       car.pitch = -Math.atan(near.slope || 0);
       const limit = track.halfSpan - 0.95;
@@ -4069,19 +3857,21 @@
     /* ---------------- Particules ---------------- */
 
     addParticle(x, y, z, vx, vy, vz, life, size, r, g, b, alpha, gravity, drag) {
-      this.particles.push({
-        x: x, y: y, z: z,
-        vx: vx, vy: vy, vz: vz,
-        life: life, maxLife: life,
-        size: size,
-        r: r, g: g, b: b, alpha: alpha,
-        gravity: gravity, drag: drag
-      });
+      const p = this.particlePool.length ? this.particlePool.pop() : {};
+      p.x = x; p.y = y; p.z = z;
+      p.vx = vx; p.vy = vy; p.vz = vz;
+      p.life = life; p.maxLife = life;
+      p.size = size;
+      p.r = r; p.g = g; p.b = b; p.alpha = alpha;
+      p.gravity = gravity; p.drag = drag;
+      this.particles.push(p);
     }
 
     trimParticles() {
-      if (this.particles.length > MAX_PARTICLES) {
-        this.particles.splice(0, this.particles.length - MAX_PARTICLES);
+      const excess = this.particles.length - MAX_PARTICLES;
+      if (excess > 0) {
+        for (let i = 0; i < excess; i++) this.particlePool.push(this.particles[i]);
+        this.particles.splice(0, excess);
       }
     }
 
@@ -4090,11 +3880,14 @@
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * TAU;
         const speed = (2.2 + Math.random() * 7.5) * (0.55 + power * 0.65);
-        let col;
+        let r, g, b;
         if (color && Math.random() < 0.45) {
-          col = M.mix3(color, [1, 1, 1], 0.55);
+          r = color[0] + (1 - color[0]) * 0.55;
+          g = color[1] + (1 - color[1]) * 0.55;
+          b = color[2] + (1 - color[2]) * 0.55;
         } else {
-          col = SPARK_COLORS[(Math.random() * SPARK_COLORS.length) | 0];
+          const col = SPARK_COLORS[(Math.random() * SPARK_COLORS.length) | 0];
+          r = col[0]; g = col[1]; b = col[2];
         }
         this.addParticle(
           x, y, z,
@@ -4103,7 +3896,7 @@
           Math.sin(ang) * speed + bz * 4,
           0.3 + Math.random() * 0.55,
           0.10 + Math.random() * 0.24,
-          col[0], col[1], col[2], 0.95, 19, 1.15
+          r, g, b, 0.95, 19, 1.15
         );
       }
       this.trimParticles();
@@ -4127,7 +3920,14 @@
           const px = car.x - fx * back + rx * side;
           const pz = car.z - fz * back + rz * side;
           const sp = 2 + Math.random() * 3;
-          const col = Math.random() < 0.35 ? [1, 0.58, 0.2] : M.mix3(car.color, [1, 0.95, 0.85], 0.45);
+          let cr, cg, cb;
+          if (Math.random() < 0.35) {
+            cr = 1; cg = 0.58; cb = 0.2;
+          } else {
+            cr = car.color[0] + (1 - car.color[0]) * 0.45;
+            cg = car.color[1] + (0.95 - car.color[1]) * 0.45;
+            cb = car.color[2] + (0.85 - car.color[2]) * 0.45;
+          }
           this.addParticle(
             px, (car.y || 0) + 0.4 + Math.random() * 0.18, pz,
             car.vx * 0.25 - fx * sp + rx * ((Math.random() - 0.5) * 1.4),
@@ -4135,7 +3935,7 @@
             car.vz * 0.25 - fz * sp + rz * ((Math.random() - 0.5) * 1.4),
             0.26 + Math.random() * 0.22,
             0.30 + Math.random() * 0.28,
-            col[0] * 1.3, col[1] * 1.3, col[2] * 1.3, 0.8, -1.2, 2.2
+            cr * 1.3, cg * 1.3, cb * 1.3, 0.8, -1.2, 2.2
           );
         }
       }
@@ -4171,6 +3971,7 @@
         const p = ps[i];
         p.life -= dt;
         if (p.life <= 0) {
+          this.particlePool.push(p);
           ps[i] = ps[ps.length - 1];
           ps.pop();
           continue;
@@ -4241,17 +4042,16 @@
       const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
       const narrow = M.clamp((1.25 - aspect) / 0.8, 0, 1);
       const mode = this.cameraMode;
-      let desired, target, fovTarget;
+      const desired = this._camDesired, target = this._camTarget;
+      let fovTarget;
       let posRate = 6.5, targetRate = 9;
 
       if (mode === 'onboard') {
         // Vue capot : œil placé sur l'avant, légèrement au-dessus de la voiture.
-        desired = [
-          p.x + fx * 0.85,
-          py + 1.55 + (this.state === 'countdown' ? 0.1 : 0),
-          p.z + fz * 0.85
-        ];
-        target = [p.x + fx * 14, py + 1.25 + narrow * 0.1, p.z + fz * 14];
+        desired[0] = p.x + fx * 0.85;
+        desired[1] = py + 1.55 + (this.state === 'countdown' ? 0.1 : 0);
+        desired[2] = p.z + fz * 0.85;
+        target[0] = p.x + fx * 14; target[1] = py + 1.25 + narrow * 0.1; target[2] = p.z + fz * 14;
         fovTarget = 68 + narrow * 8 + (p.boosting ? 6 : 0);
         posRate = 26;
         targetRate = 22;
@@ -4267,8 +4067,8 @@
           ez *= maxR / er;
         }
         const ey = chaseHeight + py + (this.state === 'countdown' ? 0.4 : 0);
-        desired = [ex, ey, ez];
-        target = [p.x + fx * 2.6, py + 1.2 + narrow * 0.15, p.z + fz * 2.6];
+        desired[0] = ex; desired[1] = ey; desired[2] = ez;
+        target[0] = p.x + fx * 2.6; target[1] = py + 1.2 + narrow * 0.15; target[2] = p.z + fz * 2.6;
         fovTarget = 52 + narrow * 9 + (p.boosting ? 3.5 : 0);
         posRate = 4.6;
         targetRate = 7;
@@ -4284,8 +4084,8 @@
           ex *= maxR / er;
           ez *= maxR / er;
         }
-        desired = [ex, py + high + (this.state === 'countdown' ? 0.4 : 0), ez];
-        target = [p.x + fx * 6.5, py + 0.6, p.z + fz * 6.5];
+        desired[0] = ex; desired[1] = py + high + (this.state === 'countdown' ? 0.4 : 0); desired[2] = ez;
+        target[0] = p.x + fx * 6.5; target[1] = py + 0.6; target[2] = p.z + fz * 6.5;
         fovTarget = 54 + narrow * 9 + (p.boosting ? 3 : 0);
         posRate = 5.2;
         targetRate = 8;
@@ -4301,8 +4101,8 @@
           ez *= maxR / er;
         }
         const ey = chaseHeight + py + (this.state === 'countdown' ? 0.35 : 0);
-        desired = [ex, ey, ez];
-        target = [p.x + fx * 3.1, py + 1.35 + narrow * 0.15, p.z + fz * 3.1];
+        desired[0] = ex; desired[1] = ey; desired[2] = ez;
+        target[0] = p.x + fx * 3.1; target[1] = py + 1.35 + narrow * 0.15; target[2] = p.z + fz * 3.1;
         fovTarget = 58 + narrow * 9 + (p.boosting ? 5.5 : 0);
       }
 
@@ -4365,7 +4165,12 @@
         this.dom.timerValue.textContent = timerText;
         this.lastTimerShown = timerText;
       }
-      this.dom.timerPanel.classList.toggle('urgent', this.state === 'playing' && remain <= 10);
+      const flags = this.hudFlags;
+      const urgent = this.state === 'playing' && remain <= 10;
+      if (urgent !== flags.urgent) {
+        this.dom.timerPanel.classList.toggle('urgent', urgent);
+        flags.urgent = urgent;
+      }
 
       const pct = Math.round(p.boost * 100);
       if (pct !== this.lastBoostShown) {
@@ -4374,8 +4179,16 @@
         if (track && track.setAttribute) track.setAttribute('aria-valuenow', String(pct));
         this.lastBoostShown = pct;
       }
-      this.dom.boostPanel.classList.toggle('active', p.boosting);
-      this.dom.boostPanel.classList.toggle('empty', p.boostLocked || p.boost < 0.05);
+      const boosting = !!p.boosting;
+      if (boosting !== flags.boostActive) {
+        this.dom.boostPanel.classList.toggle('active', boosting);
+        flags.boostActive = boosting;
+      }
+      const boostEmpty = !!(p.boostLocked || p.boost < 0.05);
+      if (boostEmpty !== flags.boostEmpty) {
+        this.dom.boostPanel.classList.toggle('empty', boostEmpty);
+        flags.boostEmpty = boostEmpty;
+      }
 
       const speedText = String(Math.round(Math.hypot(p.vx, p.vz) * 3.6));
       if (speedText !== this.lastSpeedShown) {
@@ -4400,7 +4213,10 @@
           this.dom.raceGate.textContent = gateText;
           this.lastRaceGate = gateText;
         }
-        this.dom.raceHud.classList.toggle('wrong', wrong);
+        if (wrong !== flags.wrong) {
+          this.dom.raceHud.classList.toggle('wrong', wrong);
+          flags.wrong = wrong;
+        }
       }
 
       if (this.flag && this.flag.active && this.dom.flagHud) {
@@ -4437,7 +4253,11 @@
       const error = $('webgl-error');
       const mute = $('mute-btn');
       if (menu) menu.classList.add('hidden');
-      if (error) error.classList.remove('hidden');
+      if (error) {
+        error.classList.remove('hidden');
+        const text = error.querySelector('.card-text');
+        if (text && err) text.textContent = err.message || String(err);
+      }
       if (mute) mute.style.display = 'none';
     }
   }

@@ -386,6 +386,8 @@
       this.time = 0;
       this.viewProj = null;
       this.camPos = [0, 10, 0];
+      this._mvp = new Float32Array(16);
+      this._normalMat = new Float32Array(9);
 
       // Réglages de qualité modifiables à chaud depuis l'écran Paramètres.
       this.quality = {
@@ -447,10 +449,25 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, this.skyBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 
-      this.fxCapacity = 4500;
+      this.fxCapacity = 1800;
       this.fxData = new Float32Array(this.fxCapacity * 8);
       this.fxBuffer = gl.createBuffer();
       this.trackCache = null;
+
+      // Taille CSS du canvas suivie par ResizeObserver : evite de lire clientWidth
+      // (qui force un calcul de mise en page) a chaque image.
+      this._cssWidth = 0;
+      this._cssHeight = 0;
+      this._resizeObserver = null;
+      if (typeof global.ResizeObserver === 'function') {
+        const self = this;
+        this._resizeObserver = new global.ResizeObserver(function (entries) {
+          const rect = entries[0].contentRect;
+          self._cssWidth = rect.width;
+          self._cssHeight = rect.height;
+        });
+        this._resizeObserver.observe(canvas);
+      }
 
       gl.disable(gl.CULL_FACE);
       gl.disable(gl.DEPTH_TEST);
@@ -516,12 +533,13 @@
 
     _makeMesh(data, noLines) {
       const gl = this.gl;
+      const f32 = data instanceof Float32Array ? data : new Float32Array(data);
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, f32, gl.STATIC_DRAW);
       let lines = null;
       if (!noLines && this.quality.wireframe) {
-        const edgeData = buildLines(data);
+        const edgeData = buildLines(f32);
         if (edgeData.length) {
           const lb = gl.createBuffer();
           gl.bindBuffer(gl.ARRAY_BUFFER, lb);
@@ -529,7 +547,9 @@
           lines = { buffer: lb, count: edgeData.length / 3 };
         }
       }
-      return { buffer: buffer, count: data.length / 6, lines: lines, data: data };
+      const count = f32.length / 6;
+      // Les donnees ne servent qu'a construire les aretes du fil de fer.
+      return { buffer: buffer, count: count, lines: lines, data: noLines ? null : f32 };
     }
 
     // Les arêtes sont construites à la demande, au premier passage en fil de fer.
@@ -548,7 +568,7 @@
       for (let i = 0; i < list.length; i++) {
         const mesh = list[i];
         if (!mesh || mesh.lines || !mesh.data) continue;
-        const edgeData = buildLines(mesh.data);
+        const edgeData = buildLines(mesh.data instanceof Float32Array ? mesh.data : new Float32Array(mesh.data));
         if (!edgeData.length) continue;
         const lb = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, lb);
@@ -571,8 +591,10 @@
       const canvas = this.canvas;
       const q = this.quality;
       const dpr = Math.max(0.5, Math.min((global.devicePixelRatio || 1) * q.scale, q.dprCap, 2));
-      const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
-      const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+      const cw = this._resizeObserver && this._cssWidth ? this._cssWidth : canvas.clientWidth;
+      const ch = this._resizeObserver && this._cssHeight ? this._cssHeight : canvas.clientHeight;
+      const w = Math.max(1, Math.floor(cw * dpr));
+      const h = Math.max(1, Math.floor(ch * dpr));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -584,7 +606,7 @@
       const gl = this.gl;
       const loc = this.lit.loc;
       const o = opts || {};
-      const mvp = M.mul(this.viewProj, model);
+      const mvp = M.mul(this.viewProj, model, this._mvp);
       if (this.quality.wireframe) {
         this._litWire(mesh, model, mvp, tint, o);
         return;
@@ -592,7 +614,7 @@
       gl.useProgram(this.lit.program);
       gl.uniformMatrix4fv(loc.uMVP, false, mvp);
       gl.uniformMatrix4fv(loc.uModel, false, model);
-      gl.uniformMatrix3fv(loc.uNormalMat, false, M.normalMat3(model));
+      gl.uniformMatrix3fv(loc.uNormalMat, false, M.normalMat3(model, this._normalMat));
       gl.uniform3f(loc.uTint, tint[0], tint[1], tint[2]);
       gl.uniform1f(loc.uEmissive, o.emissive || 0);
       gl.uniform1f(loc.uSpecular, o.specular || 0);
@@ -998,7 +1020,6 @@
       const sphere = meshes.sphere;
       const ring = meshes.ring;
       const nextIndex = scene.nextGate === undefined ? 0 : scene.nextGate;
-      const pulse = 0.72 + 0.28 * Math.sin(scene.time * 5.2);
 
       for (let i = 0; i < gates.length; i++) {
         const g = gates[i];

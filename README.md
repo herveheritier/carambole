@@ -104,9 +104,11 @@ L’option **Mode simulation** rend l’accélérateur progressif pour tous les 
 - `index.html` : structure de la page et interface (HUD, menus, commandes tactiles).
 - `styles.css` : mise en page, thème forain néon et adaptations mobiles.
 - `js/math.js` : vecteurs, matrices 4×4, caméra et matrice des normales.
+- `js/arenas.js` : données des terrains et des tracés (obstacles, points de contrôle, portes).
 - `js/renderer.js` : contexte WebGL, shaders GLSL, génération des maillages, arène, obstacles, voitures et particules.
 - `js/audio.js` : sons (chocs, turbo, compte à rebours) et ronflement du moteur synthétisés avec l’API Web Audio.
-- `js/game.js` : boucle de jeu, physique arcade, collisions, terrains et obstacles, IA, score, caméra et interface.
+- `js/game.js` : boucle de jeu, physique arcade, collisions, IA, score, caméra et interface.
+- `OPTIMISATIONS.md` : objectif et avancement des optimisations de performance et de qualité du code.
 - `js/dualsense/` : modules ES de [herveheritier/dualSenseGyro](https://github.com/herveheritier/dualSenseGyro) (lecture WebHID de la DualSense, calibration, gyroscope et orientation), copiés dans le projet ; `platform.js` détecte le système d’exploitation et choisit la méthode de connexion, et `processor.js` expose en plus le vecteur accéléromètre moyen mesuré au calibrage.
 - `js/dualsense-bridge.js` : pont entre le jeu et les modules dualSenseGyro (connexion, reconnexion, recentrage, état de la manette).
 

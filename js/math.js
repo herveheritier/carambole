@@ -53,16 +53,17 @@
     return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   };
 
-  M.mul = function (a, b) {
-    const out = new Array(16);
+  // out est facultatif : passer un tableau réutilisé évite une allocation à chaque appel.
+  M.mul = function (a, b, out) {
+    const o = out || new Array(16);
     for (let c = 0; c < 4; c++) {
       const b0 = b[c * 4], b1 = b[c * 4 + 1], b2 = b[c * 4 + 2], b3 = b[c * 4 + 3];
-      out[c * 4] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3;
-      out[c * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3;
-      out[c * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
-      out[c * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
+      o[c * 4] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3;
+      o[c * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3;
+      o[c * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
+      o[c * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
     }
-    return out;
+    return o;
   };
 
   M.perspective = function (fovy, aspect, near, far) {
@@ -105,7 +106,7 @@
   };
 
   /* Matrice des normales : transposée de l'inverse de la partie 3x3. */
-  M.normalMat3 = function (m) {
+  M.normalMat3 = function (m, out) {
     const m00 = m[0], m01 = m[4], m02 = m[8];
     const m10 = m[1], m11 = m[5], m12 = m[9];
     const m20 = m[2], m21 = m[6], m22 = m[10];
@@ -124,11 +125,11 @@
     const inv = Math.abs(det) > 1e-12 ? 1 / det : 0;
 
     // Colonnes de la matrice cofacteur / det.
-    return [
-      c00 * inv, c10 * inv, c20 * inv,
-      c01 * inv, c11 * inv, c21 * inv,
-      c02 * inv, c12 * inv, c22 * inv
-    ];
+    const o = out || new Array(9);
+    o[0] = c00 * inv; o[1] = c10 * inv; o[2] = c20 * inv;
+    o[3] = c01 * inv; o[4] = c11 * inv; o[5] = c21 * inv;
+    o[6] = c02 * inv; o[7] = c12 * inv; o[8] = c22 * inv;
+    return o;
   };
 
   M.transformPoint = function (m, p) {

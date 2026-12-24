@@ -1519,25 +1519,36 @@
       if (!viewport || !track) return;
       let startX = 0;
       let dx = 0;
+      let pressed = false;
       let dragging = false;
       let pointerId = null;
       viewport.addEventListener('pointerdown', function (e) {
         if (e.button !== undefined && e.button !== 0) return;
-        dragging = true;
+        pressed = true;
+        dragging = false;
         startX = e.clientX;
         dx = 0;
         pointerId = e.pointerId;
-        track.classList.add('dragging');
-        viewport.classList.add('dragging');
-        try { viewport.setPointerCapture(e.pointerId); } catch (err) { /* capture indisponible */ }
       });
       viewport.addEventListener('pointermove', function (e) {
-        if (!dragging || e.pointerId !== pointerId) return;
+        if (!pressed || e.pointerId !== pointerId) return;
+        const raw = e.clientX - startX;
+        // Ne capturer le pointeur qu'après un vrai glissement : un simple clic
+        // doit atteindre la case cliquée (copie ou option réelle).
+        if (!dragging) {
+          if (Math.abs(raw) < 6) return;
+          dragging = true;
+          track.classList.add('dragging');
+          viewport.classList.add('dragging');
+          try { viewport.setPointerCapture(e.pointerId); } catch (err) { /* capture indisponible */ }
+        }
         const max = viewport.clientWidth / CAROUSEL_VISIBLE;
-        dx = Math.max(-max, Math.min(max, e.clientX - startX));
+        dx = Math.max(-max, Math.min(max, raw));
         self.applyCarouselTransform(kind, self.carouselPos[kind], dx);
       });
-      function endDrag() {
+      function endDrag(e) {
+        if (!pressed || (e && e.pointerId !== undefined && e.pointerId !== pointerId)) return;
+        pressed = false;
         if (!dragging) return;
         dragging = false;
         track.classList.remove('dragging');

@@ -968,12 +968,13 @@
         const r = ob.r;
         const island = ob.kind === 'island';
         if (island) {
-          const h = ob.h || 1.15;
-          // Île : socle sombre, rebord néon, plot central et balise lumineuse.
-          // Le rebord garde la même épaisseur quand l'île grandit.
-          const rimY = M.clamp(4 * 8 / r, 0.3, 4);
+          // Île basse : le socle et le rebord restent dans le rayon de collision,
+          // pour que la voiture ne semble pas entrer dans la bordure.
+          const h = ob.h || 0.55;
+          const rimR = r / 1.12;
+          const rimY = 1.4;
           this._lit(cyl, M.mul(M.T(ob.x, h * 0.5, ob.z), M.S(r, h, r)), [0.075, 0.075, 0.17], { emissive: 0.18, specular: 0.3 });
-          this._lit(torus, M.mul(M.T(ob.x, h, ob.z), M.S(r, rimY, r)), col, { emissive: 0.85, specular: 0.3 });
+          this._lit(torus, M.mul(M.T(ob.x, h, ob.z), M.S(rimR, rimY, rimR)), col, { emissive: 0.85, specular: 0.3 });
           this._lit(ring, M.mul(M.T(ob.x, 0.07, ob.z), M.S(r + 0.55, 4.2, r + 0.55)), col, { emissive: 0.9 });
           this._lit(cyl, M.mul(M.T(ob.x, h + 0.45, ob.z), M.S(r * 0.42, 0.9, r * 0.42)), [0.1, 0.1, 0.22], { emissive: 0.15, specular: 0.45 });
           this._lit(sphere, M.mul(M.T(ob.x, h + 1.05, ob.z), M.S(0.46, 0.46, 0.46)), col, { emissive: 1.0 });

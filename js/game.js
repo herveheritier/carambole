@@ -3956,7 +3956,7 @@
       for (let i = 0; i < obstacles.length; i++) {
         const ob = obstacles[i];
         // Sur une piste en hauteur, les obstacles du sol ne gênent pas les voitures.
-        const obTop = (ob.h || (ob.shape === 'box' ? 1.4 : 1.15)) + 1.4;
+        const obTop = (ob.h || (ob.shape === 'box' ? 1.4 : 0.55)) + 1.4;
         if ((car.y || 0) > obTop) continue;
         let nx, nz, pen;
 
